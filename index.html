@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>How Lumo works: robotics with a desk lamp</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #e8eff4; --panel: #fff; --ink: #1b2a35; --mute: #4a5d6b; --line: #b9c8d3;
+  --glow: #ffd45c; --hi: #0b57b5; --good: #17752f; --bad: #b23a26; --sky1: #d9e6f2; --sky2: #a9bfd3; --desk: #b88f6b;
+  --round: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111b24; --panel: #1b2833; --ink: #e7eef3; --mute: #a9bac6; --line: #3c5061;
+    --hi: #6fb6ff; --good: #6fdc8a; --bad: #ff9d88; --sky1: #3b4f63; --sky2: #25364a; --desk: #6d5240;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1.125rem/1.6 system-ui, sans-serif; }
+.wrap { max-width: 1180px; margin: auto; padding: 1rem 1rem 3rem; }
+h1, h2, h3 { font-family: var(--round); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: 1.25rem; margin: 0 0 .75rem; }
+h2 { font-size: clamp(1.8rem, 5vw, 2.6rem); margin: 0 0 1rem; outline: none; }
+h3 { font-size: 1.3rem; margin: 2.25rem 0 .5rem; }
+p, main ul, main ol, table { max-width: 64ch; }
+dfn { font-style: normal; font-weight: 700; }
+a { color: inherit; }
+code, pre { font-family: var(--mono); font-size: .9em; }
+pre { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; overflow-x: auto; line-height: 1.5; }
+:focus-visible { outline: 3px solid #2f7fd6; outline-offset: 2px; }
+
+nav ol { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+nav a { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 8px; text-decoration: none; font-family: var(--round); font-weight: 600; background: var(--panel); }
+nav a span { display: none; }
+nav a[aria-current] { background: var(--glow); color: #1b2a35; }
+nav a.done b::after { content: "✓"; color: var(--good); font-size: .75em; vertical-align: super; }
+nav a[aria-current].done b::after { color: inherit; }
+@media (min-width: 1000px) {
+  .wrap { display: grid; grid-template-columns: 215px minmax(0, 1fr); gap: 0 2.5rem; padding-top: 2rem; }
+  header { position: sticky; top: 2rem; align-self: start; }
+  nav ol { display: block; }
+  nav a { justify-content: flex-start; gap: .6rem; padding: 0 .75rem; font-size: 1rem; background: none; }
+  nav a:hover { background: var(--panel); }
+  nav a[aria-current] { background: var(--glow); }
+  nav a b { min-width: 2.3em; }
+  nav a span { display: inline; }
+}
+
+.demo { background: var(--panel); border-radius: 14px; overflow: hidden; margin: 1.5rem 0; display: grid; }
+.demo .side { padding: 1rem 1.1rem 1.2rem; min-width: 0; }
+.demo h3 { margin: 0 0 .4rem; }
+.demo p { margin: .4rem 0; }
+@media (min-width: 720px) { .demo.two { grid-template-columns: 1.05fr 1fr; } }
+.scene { background: linear-gradient(var(--sky1), var(--sky2) 72%, var(--desk) 72%); display: grid; place-items: center; min-width: 0; }
+.scene svg { width: 100%; max-height: 460px; display: block; }
+.plain { background: none; padding: .75rem; }
+.eye { background: none; place-items: start stretch; }
+.plain svg { max-height: 380px; }
+svg text { font-family: var(--round); font-weight: 700; fill: var(--ink); }
+
+.cream { fill: #f2e8d6; } .coral { fill: #f07a5e; } .dark { fill: #2b2e30; } .off { fill: #ccc4b2; } .on { fill: #ffe68c; }
+.beam { fill: #ffe68c; opacity: .4; } .ball { fill: #33f21a; stroke: #0d6b05 !important; }
+.part { stroke: #2b2520; stroke-width: 1.6; stroke-linejoin: round; }
+.part.hi { stroke: var(--hi); stroke-width: 5; }
+.beam.part { stroke: none; }
+
+.row { display: grid; grid-template-columns: 1fr auto; gap: 0 .75rem; margin: .5rem 0; font-size: 1rem; }
+.row output { font-variant-numeric: tabular-nums; font-weight: 700; }
+.row input { grid-column: 1 / -1; width: 100%; height: 32px; margin: 0; accent-color: #d9583c; }
+button { font: 600 1rem var(--round); min-height: 44px; padding: .5rem 1rem; border-radius: 10px; border: 2px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+button:hover { border-color: var(--ink); }
+button.main, button[aria-pressed=true] { background: var(--glow); border-color: var(--glow); color: #1b2a35; }
+button:disabled { opacity: .5; cursor: default; }
+.btns { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
+.btns.nums { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.btns.nums button { padding: .5rem 0; }
+kbd { font: 600 .9em var(--mono); border: 1px solid var(--line); border-radius: 5px; padding: 0 .35em; background: var(--panel); }
+.say { min-height: 3.2em; font-weight: 600; }
+.check { display: flex; gap: .6rem; align-items: center; min-height: 44px; cursor: pointer; }
+.check input { width: 22px; height: 22px; flex: none; accent-color: #d9583c; }
+
+.loop { list-style: none; padding: 0; margin: .75rem 0; }
+.loop li { border-left: 5px solid var(--line); padding: .3rem .8rem; margin: .35rem 0; min-height: 3.6em; color: var(--mute); }
+.loop li.now { border-color: var(--glow); color: var(--ink); }
+.loop li.skip { opacity: .6; }
+.loop b { font-family: var(--round); display: block; }
+.loop li.now b { color: var(--ink); }
+
+.quiz { margin: 2.5rem 0 1.5rem; padding: 0; border: 0; border-top: 3px solid var(--line); }
+.quiz .btns { flex-direction: column; align-items: stretch; max-width: 64ch; }
+.quiz button { text-align: left; font-family: inherit; font-weight: 500; line-height: 1.4; }
+.quiz button.right { border-color: var(--good); }
+.quiz button.wrong { border-color: var(--bad); }
+.why { min-height: 4.8em; }
+.why b.right { color: var(--good); } .why b.wrong { color: var(--bad); }
+
+table { border-collapse: collapse; width: 100%; font-size: 1rem; }
+th, td { text-align: left; padding: .4rem .6rem .4rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+canvas { width: 100%; display: block; touch-action: none; cursor: grab; }
+.swatch { height: 70px; border-radius: 10px; border: 1px solid var(--line); }
+.adult { border-left: 5px solid var(--bad); padding: .1rem 0 .1rem 1rem; max-width: 64ch; }
+details { margin: .75rem 0; max-width: 64ch; }
+summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+summary::before { content: "▸"; margin-right: .5rem; }
+details[open] summary::before { content: "▾"; }
+.pager { display: flex; justify-content: space-between; gap: 1rem; margin: 2rem 0; }
+.pager a { font: 600 1.05rem var(--round); padding: .7rem 1.1rem; border-radius: 10px; background: var(--panel); text-decoration: none; }
+.pager a.next { background: var(--glow); color: #1b2a35; margin-left: auto; }
+footer { font-size: 1rem; color: var(--mute); border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>How Lumo works</h1>
+  <nav aria-label="Lessons"><ol></ol></nav>
+</header>
+<main>
+
+<section id="l1" data-name="Meet Lumo">
+  <h2>Meet Lumo</h2>
+  <p>Lumo is a small desk lamp that is also a robot. It has a camera to see, a microphone to hear, a speaker to talk, a ring of 24 lights, and seven motors to move.</p>
+  <p>What makes it a <dfn>robot</dfn>, and not just a lamp? A robot is a machine that does three things, again and again:</p>
+  <ul>
+    <li><b>Sense:</b> find out what is happening.</li>
+    <li><b>Think:</b> decide what to do about it.</li>
+    <li><b>Act:</b> do it.</li>
+  </ul>
+  <p>Lumo's first trick is to follow a green ball. One time around the loop is not enough. Try it and see why.</p>
+  <div class="demo two" id="d1"></div>
+  <p>Each time around, Lumo closes only one fifth of the gap. That keeps it smooth. It goes around the loop 20 times every second, so to you it looks like one easy movement.</p>
+  <h3>Is Lumo real?</h3>
+  <p>Not yet. Lumo has been designed on a computer, and it works in a <dfn>simulator</dfn>. A simulator is a program that copies how real things move, fall and bump. Nobody has built the real lamp. When a number in these lessons comes from the simulator, the real lamp may turn out a bit different.</p>
+</section>
+
+<section id="l2" data-name="Joints and motors">
+  <h2>Joints and motors</h2>
+  <p>Your arm bends at the shoulder, elbow and wrist. Those are <dfn>joints</dfn>: places where two parts can move against each other. Lumo has seven joints, and each one has its own <dfn>motor</dfn>, a part that turns electricity into movement.</p>
+  <p>We say how far a joint has turned with an <dfn>angle</dfn>, measured in degrees (°). A full circle is 360°. A square corner is 90°.</p>
+  <div class="demo two" id="d2"></div>
+  <p>Did you notice that some sliders go further than Lumo does? Every joint has <dfn>limits</dfn>: the smallest and biggest angle it is allowed. If you ask for more, the program gives you the limit instead. Without limits, Lumo could bang its head into its own arm.</p>
+  <table>
+    <thead><tr><th>Motor</th><th>Moves</th><th>Allowed angles</th></tr></thead>
+    <tbody id="t2"></tbody>
+  </table>
+</section>
+
+<section id="l3" data-name="Where am I?">
+  <h2>How a motor knows where it is</h2>
+  <p>Close your eyes and touch your nose. You can do it because your body feels where your arm is. A plain motor can't. It just spins.</p>
+  <p>Lumo's motors have a <dfn>position sensor</dfn> inside, a part that measures the angle. It splits a full circle into 4,096 tiny steps, so it notices a turn of less than a tenth of a degree.</p>
+  <p>Now the motor can compare two numbers:</p>
+  <ul>
+    <li>the <b>target</b>, where it should be</li>
+    <li>the <b>real angle</b>, where it is</li>
+  </ul>
+  <p>The difference is the <b>gap</b>. A big gap means push hard. A small gap means push gently. No gap means you have arrived. Checking the result and fixing it is called <dfn>feedback</dfn>.</p>
+  <div class="demo two" id="d3"></div>
+  <p>Without the sensor, the motor guesses. The lamp's head is heavy, so the motor turns less than it thinks, and it never finds out.</p>
+</section>
+
+<section id="l4" data-name="Messages on a wire">
+  <h2>Messages down a wire</h2>
+  <p>Lumo's thinking happens on a computer. For now that is a Mac, joined to the lamp by a USB cable. How does the computer tell seven motors what to do?</p>
+  <p>First, a small <dfn>motor board</dfn> turns the computer's USB messages into the kind the motors understand. Then the motors are joined in a <dfn>chain</dfn>: the wire goes from the board to the first motor, then on to the next one, and so on.</p>
+  <p>All seven share that wire, so every motor hears every message. That's why each motor needs its own number. The message starts with a number, and only the motor with that number obeys.</p>
+  <div class="demo two" id="d4"></div>
+  <p>We slowed the message down so you can watch it. On the real wire, all the motors would hear it at almost the same moment. The motor numbers here are our own choice. The real ones will be set when Lumo is built.</p>
+</section>
+
+<section id="l5" data-name="Power">
+  <h2>Power is not the same as messages</h2>
+  <p>A message tells a motor <em>what</em> to do. It doesn't give the motor the strength to do it. Think of a bike: "turn left" is a message, and your legs are the power.</p>
+  <p>Electricity has a push, measured in <dfn>volts</dfn> (V). Lumo's motors need 12 V, and seven motors lifting together use a lot of electricity. Ordinary USB gives 5 V and isn't meant for that job. So Lumo gets two separate supplies:</p>
+  <ul>
+    <li><b>The USB cable</b> carries the messages.</li>
+    <li><b>The 12 V supply</b> feeds the motors, through a switch you can turn off by hand.</li>
+  </ul>
+  <div class="demo two" id="d5"></div>
+  <p>The switch matters because it doesn't need the computer. If a program goes wrong, you can still take away the motors' power.</p>
+  <div class="adult">
+    <p><b>This part is a job for an adult.</b> Plugs and wall sockets, the 12 V wiring, and turning the real lamp on for the first time must all be done by an adult. Wall electricity can kill. Even 12 V wires can get hot enough to burn you if they are joined up wrongly.</p>
+  </div>
+</section>
+
+<section id="l6" data-name="Seeing">
+  <h2>Seeing</h2>
+  <p>A computer doesn't see a ball. It sees a grid of colored dots, called <dfn>pixels</dfn>. Each pixel is three numbers: how much red, how much green and how much blue, from 0 (none) to 255 (full).</p>
+  <p>So how can Lumo find a green ball in a pile of numbers?</p>
+  <ol>
+    <li>Look at every pixel and ask: is this one very green?</li>
+    <li>If fewer than 6 pixels say yes, decide there is no ball.</li>
+    <li>If there are enough, find the middle of them all.</li>
+    <li>Turn a little toward that middle. Then look again.</li>
+  </ol>
+  <div class="demo two" id="d6"></div>
+  <p>Our picture has 768 pixels so you can see each one. In the simulator, Lumo's picture has 19,200.</p>
+  <h3>What counts as "very green"?</h3>
+  <p>The plant is green too, but Lumo ignores it. Mix your own color and find out why.</p>
+  <div class="demo two" id="d6b"></div>
+</section>
+
+<section id="l7" data-name="Balance">
+  <h2>Balance</h2>
+  <p>When Lumo leans forward, its head hangs out over the desk. Why doesn't it fall on its face?</p>
+  <p>Everything has a <dfn>balance point</dfn>. It is the middle of all its weight. (Engineers say "center of mass".) While the balance point is above the feet, the lamp stands. If it goes past the edge of the feet, the lamp tips over.</p>
+  <p>So there are two good tricks. Make the base <b>heavy</b>, which pulls the balance point back and down. And make it <b>wide</b>, which moves the edge further away.</p>
+  <p>We measure a push in <dfn>newtons</dfn> (N). One newton is about the push you feel from a small apple resting on your hand.</p>
+  <div class="demo two" id="d7"></div>
+  <p>The tipping numbers come from Lumo's simulator. We ran it once for each of these 12 bases. The design we picked is 22 cm wide with 1.25 kg of extra weight. It tips at about 9 N, like nine small apples. <b>A firm tug can still tip it over</b>, so Lumo isn't a toy to pull on.</p>
+</section>
+
+<section id="l8" data-name="Hearing and talking">
+  <h2>Hearing, thinking and talking</h2>
+  <p>Talking feels like one thing to you. For Lumo it is a line of small programs, and each one hands its result to the next.</p>
+  <p>One of them is an <dfn>AI</dfn>, short for artificial intelligence. This AI is a program that learned from huge amounts of writing how to answer in words. It is good at understanding you, but it can also be wrong.</p>
+  <p>This part of Lumo has been written and <b>is still being tested</b>.</p>
+  <div class="demo two" id="d8"></div>
+  <p>This page has no microphone and no AI. We wrote the example answers ourselves.</p>
+  <h3>Why the AI only gets a short list</h3>
+  <p>The AI never controls the motors. It can only pick one word from this list:</p>
+  <table>
+    <tbody>
+      <tr><th scope="row"><code>none</code></th><td>keep doing what you are doing</td></tr>
+      <tr><th scope="row"><code>follow</code></th><td>wake up, look around and follow the ball</td></tr>
+      <tr><th scope="row"><code>read</code></th><td>shine the reading light on the page</td></tr>
+      <tr><th scope="row"><code>happy</code></th><td>wiggle ears and head</td></tr>
+      <tr><th scope="row"><code>sleep</code></th><td>fold down and switch off</td></tr>
+    </tbody>
+  </table>
+  <p>People wrote and tested the moves behind each word. If the AI answers with anything else, the program changes it to <code>none</code>. So a silly answer might sound silly, but it can't invent a new move.</p>
+  <p>All these programs are made to run on the computer next to the lamp. In this version, your voice isn't sent over the internet.</p>
+</section>
+
+<section id="l9" data-name="Staying safe">
+  <h2>Staying safe</h2>
+  <p>A good robot builder asks, "What if this goes wrong?" Then they add a backup, and a backup for the backup. Here are Lumo's:</p>
+  <ul>
+    <li><b>Speed limits.</b> The arm joints are told to go no faster than 100° a second. The quickest joints, the ears, get 260°.</li>
+    <li><b>Force limits.</b> The strongest joints can hold up about 1 kg, a bag of sugar, 10 cm away from the joint. After that they give way.</li>
+    <li><b>Parking.</b> With no power, the motors go limp. So before it sleeps, Lumo folds down to a safe pose. This is called <dfn>parking</dfn>. Two seconds after it starts folding, it cuts the power.</li>
+    <li><b>Stop skips the AI.</b> The program looks for stop words itself, so it doesn't have to wait for an answer.</li>
+    <li><b>The switch.</b> It takes the power away from the motors, whatever the programs are doing.</li>
+  </ul>
+  <p>Test the ways to stop. Which one always works?</p>
+  <div class="demo two" id="d9"></div>
+  <p>Every way of stopping has a weak spot. The switch works every time, but the arm drops. In the simulator it falls about twice as fast as it parks, then stops above the desk. That's why Lumo needs more than one way to stop.</p>
+  <p>Limits make a robot safer. They don't make it perfectly safe. Lumo hasn't been checked by toy safety experts, so it isn't a finished toy.</p>
+</section>
+
+<section id="l10" data-name="Your turn">
+  <h2>Your turn</h2>
+  <p>Real robot builders change one thing, guess what will happen, then look. Now you can do that with Lumo's real simulator code. You can't break a lamp in a simulator.</p>
+  <h3>Get ready</h3>
+  <p>Ask an adult to help with this part. You need a Mac with Python 3 (a free programming language), the <code>lamp-robot</code> folder, and the internet for the first step.</p>
+  <ol>
+    <li><p>Open the Terminal app and go into the <code>lamp-robot</code> folder. Type <code>cd</code> and a space, drag the folder onto the window, and press Return.</p></li>
+    <li><p>Do this once. It downloads what the simulator needs:</p>
+      <pre>python3 -m venv .venv && .venv/bin/pip install -r requirements.txt</pre></li>
+    <li><p>Save a copy of the two files you will change:</p>
+      <pre>cp lamp.py lamp-original.py
+cp brain.py brain-original.py</pre></li>
+    <li><p>Start the simulator:</p><pre>.venv/bin/mjpython run.py</pre></li>
+  </ol>
+  <p>A window opens with Lumo in it. The arrow keys move the ball. <kbd>8</kbd> and <kbd>9</kbd> move it nearer and further. <kbd>1</kbd> is follow, <kbd>2</kbd> is the reading light, <kbd>3</kbd> is happy, and <kbd>4</kbd> is sleep. <kbd>5</kbd> cuts the power, <kbd>6</kbd> turns it back on, and <kbd>7</kbd> gives Lumo's head a push.</p>
+  <p><b>For each challenge:</b> close the window, open the file in a text editor, search for the line, change it, save, and start the simulator again.</p>
+  <p><b>To undo everything,</b> copy the saved files back:</p>
+  <pre>cp lamp-original.py lamp.py
+cp brain-original.py brain.py</pre>
+
+  <h3>Challenge 1: a longer happy dance</h3>
+  <p>In <code>brain.py</code>, find this line. It ends the dance after 1.6 seconds.</p>
+  <pre>if age > 1.6:</pre>
+  <p>Change <code>1.6</code> to <code>5</code>. Start the simulator and press <kbd>3</kbd>.</p>
+  <details><summary>What should happen?</summary><p>Lumo wiggles its head and ears for 5 seconds, then goes back to the ball. To undo it, change <code>5</code> back to <code>1.6</code>.</p></details>
+
+  <h3>Challenge 2: a slow neck</h3>
+  <p>In <code>lamp.py</code>, find the <code>yaw</code> line. <dfn>Yaw</dfn> is the engineers' word for turning left and right. The third number is its top speed, in degrees a second.</p>
+  <pre>"yaw": (-90, 90, 200, 1.03, 0),</pre>
+  <p>Change <code>200</code> to <code>20</code>. Then tap the right arrow about ten times, quickly. Watch closely. Does Lumo stop at the ball?</p>
+  <details><summary>What should happen?</summary><p>Lumo turns slowly, goes past the ball, and comes back. It takes about 4 seconds to settle. While the slow motor is still turning, the brain keeps seeing a gap and keeps asking for more. To undo it, change <code>20</code> back to <code>200</code>.</p></details>
+
+  <h3>Challenge 3: a lighter base</h3>
+  <p>First measure the lamp as it is. This test tilts it by itself, with no window:</p>
+  <pre>.venv/bin/python tip.py</pre>
+  <p>Write down the numbers under "new base". Then, in <code>lamp.py</code>, search for <code>mass="1.25"</code> and change it to <code>mass="0.25"</code>. You have just taken 1 kg out of the base. Run the test again.</p>
+  <details><summary>What should happen?</summary><p>"Push head forward" drops from about 8.8 N to about 4.1 N, so Lumo is about twice as easy to tip. To undo it, change <code>0.25</code> back to <code>1.25</code>.</p></details>
+
+  <h3>Challenge 4: a red ball</h3>
+  <p>This one has two parts. In <code>lamp.py</code>, find the line with <code>name="ball"</code> and change its color from <code>rgba=".2 .95 .1 1"</code> to <code>rgba=".95 .1 .1 1"</code>. Those numbers are red, green, blue, and how solid it looks. Start the simulator.</p>
+  <details><summary>What should happen?</summary><p>Lumo can't find the ball. It swings from side to side, searching, because it still looks for green.</p></details>
+  <p>Now teach it red. In <code>brain.py</code>, find this line:</p>
+  <pre>ys, xs = np.nonzero((g > 70) & (g > 1.6 * r) & (g > 1.6 * b))</pre>
+  <p>You saw this rule in lesson 6. Can you change the letters so that it looks for red? Try before you peek.</p>
+  <details><summary>Show the answer</summary>
+    <pre>ys, xs = np.nonzero((r > 70) & (r > 1.6 * g) & (r > 1.6 * b))</pre>
+    <p>Swap every <code>g</code> and <code>r</code> inside the rule. Lumo follows the red ball. To undo it, copy both saved files back.</p></details>
+
+  <h3>Check that Lumo is back to normal</h3>
+  <p>The simulator comes with its own tests. After you undo your changes, run them:</p>
+  <pre>.venv/bin/python -m pytest -q</pre>
+  <p>If the last line says "passed" and nothing says "failed", Lumo is as good as new. Some challenges make a test fail on purpose, like the lighter base. That's what tests are for: they notice when a change breaks something.</p>
+</section>
+
+<div class="pager"></div>
+<footer><p>Lumo is a design and a simulation. The real lamp hasn't been built, and it isn't a finished or safety-checked toy. This page works without the internet and doesn't save or send anything about you.</p><p>Want the maths and the real code? Try <a href="engineer.html">Lumo for engineers</a> (about age 15 and up).</p></footer>
+</main>
+</div>
+<script>
+const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+// Same limits, speeds and parked pose as lamp.py: [min, max, deg/s, parked]
+const JOINTS = {
+  yaw: [-90, 90, 200, 0], shoulder: [-30, 5, 100, 5], elbow: [30, 85, 100, 85], nod: [-80, -15, 200, -15],
+  tilt: [-35, 35, 160, 0], ear_r: [-40, 40, 260, 0], ear_l: [-40, 40, 260, 0],
+};
+const NAMES = Object.keys(JOINTS);
+const PLAIN = {
+  yaw: ["Turn", "the whole arm, left and right"], shoulder: ["Shoulder", "the lower arm, back and forward"],
+  elbow: ["Elbow", "the upper arm, up and down"], nod: ["Nod", "the head, up and down"],
+  tilt: ["Tilt", "the head, side to side, like a puzzled dog"], ear_r: ["Right ear", "one ear"], ear_l: ["Left ear", "the other ear"],
+};
+const PARKED = Object.fromEntries(NAMES.map(n => [n, JOINTS[n][3]]));
+const READ = { yaw: 0, shoulder: 0, elbow: 75, nod: -20, tilt: 0, ear_r: 20, ear_l: -20 };
+function pose(pitch) {
+  const k = clamp((pitch - 10) / 50, 0, 1), sh = -22 + 17 * k, el = 60 + 25 * k;
+  return { shoulder: sh, elbow: el, nod: pitch - sh - el };
+}
+const UP = { ...PARKED, ...pose(5) };
+
+/* ---- Drawing Lumo: the simulator's shapes in millimetres, each drawn as a flat outline, far to near ---- */
+const mul = (A, B) => A.map(r => [0, 1, 2].map(j => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]));
+const app = (R, p) => R.map(r => r[0] * p[0] + r[1] * p[1] + r[2] * p[2]);
+const rx = d => { const c = Math.cos(d * Math.PI / 180), s = Math.sin(d * Math.PI / 180); return [[1, 0, 0], [0, c, -s], [0, s, c]]; };
+const rz = d => { const c = Math.cos(d * Math.PI / 180), s = Math.sin(d * Math.PI / 180); return [[c, -s, 0], [s, c, 0], [0, 0, 1]]; };
+const I = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+const at = ([R, t], pos, Q = I) => [mul(R, Q), app(R, pos).map((v, i) => v + t[i])];
+const ring = (r, z, r2 = r, y = 0) => Array.from({ length: 40 }, (_, i) => [r * Math.cos(i * Math.PI / 20), y + r2 * Math.sin(i * Math.PI / 20), z]);
+const turned = prof => prof.flatMap(([r, z]) => ring(r, z));
+const box = (x, y, z, cx, cy, cz) => [-1, 1].flatMap(a => [-1, 1].flatMap(b => [-1, 1].map(c => [cx + a * x, cy + b * y, cz + c * z])));
+const discX = (r, x, z) => ring(r, 0).map(([a, b]) => [x, a, z + b]);
+
+function hull(pts) {
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = ps => { const h = []; for (const p of ps) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (p[1] - h.at(-2)[1]) <= (h.at(-1)[1] - h.at(-2)[1]) * (p[0] - h.at(-2)[0])) h.pop(); h.push(p); } return h.slice(0, -1); };
+  return half(pts).concat(half(pts.toReversed()));
+}
+
+class Lamp {
+  constructor(host, { view = "-230 -425 460 485", az = 38, tall = 14, start = UP } = {}) {
+    Object.assign(this, { az, tall, now: { ...start }, goal: { ...start }, lit: false, ball: null, hi: null, foot: 112, plate: 0, falling: null });
+    host.innerHTML = `<svg viewBox="${view}" role="img" aria-label="Drawing of Lumo, the desk lamp robot"><g></g></svg>`;
+    this.svg = $("svg", host); this.g = $("g", host);
+    this.draw();
+  }
+  parts() {
+    const a = this.now, f = this.foot, base = [I, [0, 0, 0]];
+    const turret = at(base, [0, 0, 0], rz(a.yaw)), low = at(turret, [0, 0, 117], rx(a.shoulder)), up = at(low, [0, 0, 105], rx(a.elbow));
+    const neck = at(up, [0, 0, 105], rx(a.nod)), head = at(neck, [0, -17.5, 39], mul(rx(90), rz(a.tilt)));
+    const ear = (x, Q, ang) => at(at(head, [x, 10, 30], Q), [0, 0, 0], rz(ang));
+    const er = ear(38, [[0, 0, 1], [0, 1, 0], [-1, 0, 0]], a.ear_r), eL = ear(-38, [[0, 0, -1], [0, 1, 0], [1, 0, 0]], a.ear_l);
+    const w = f - 12, P = [
+      ["dark", base, turned([[f + 6, 0], [f + 6, 4]])], ["cream", base, turned([[f + 10, 4], [f + 10, 8]])],
+      ["cream", base, turned([[w, 8], [w, 44]])], ["cream", base, turned([[w, 44], [w * .95, 66], [w * .82, 78]])],
+      ["coral", turret, turned([[43, 79], [43, 87]]), "yaw"], ["coral", turret, box(16.5, 24, 25, 0, 0, 104), "yaw"],
+      ...[-1, 1].map(s => ["cream", low, [18, 27].flatMap(x => [...discX(21, s * x, 0), ...discX(21, s * x, 105)]), "shoulder"]),
+      ["cream", up, box(17.2, 15, 65, 0, 0, 52.5), "elbow"], ["coral", neck, box(23.5, 17, 38, 0, 0, 35), "nod"],
+      ["cream", head, turned([[25.5, 5], [44.6, 16], [51, 30], [53, 41], [60.5, 68]]), "tilt"],
+      [this.lit ? "on" : "off", head, ring(54.5, 70)], ["coral", head, ring(29, 73)], ["dark", head, ring(11, 74.5)],
+      ...[[er, "ear_r"], [eL, "ear_l"]].flatMap(([T, n]) => [["coral", T, turned([[12, 0], [12, 24]]), n], ["coral", T, [...ring(17, 24, 38, 28), ...ring(17, 30, 38, 28)], n]]),
+    ];
+    if (this.plate) P.splice(4, 0, ["dark", base, turned([[w - 16, 12], [w - 16, 12 + this.plate]])]);
+    if (this.lit) P.push(["beam", head, turned([[54, 76], [105, 190]])]);
+    return P;
+  }
+  project(p) {
+    const A = this.az * Math.PI / 180, E = this.tall * Math.PI / 180, s = Math.sin, c = Math.cos;
+    return [p[0] * c(A) + p[1] * s(A), -(-p[0] * s(A) * s(E) + p[1] * c(A) * s(E) + p[2] * c(E)), p[0] * s(A) * c(E) - p[1] * c(A) * c(E) + p[2] * s(E)];
+  }
+  draw() {
+    const shapes = this.parts().map(([cls, T, pts, joint], i) => {
+      const q = pts.map(p => this.project(app(T[0], p).map((v, k) => v + T[1][k])));
+      const depth = i < 4 + !!this.plate ? -1000 + i : q.reduce((s, p) => s + p[2], 0) / q.length;
+      return [depth, `<path class="part ${cls}${joint && joint === this.hi ? " hi" : ""}" d="M${hull(q).map(p => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L")}Z"/>`];
+    });
+    if (this.ball) { const p = this.project(this.ball); shapes.push([p[2], `<circle class="part ball" cx="${p[0]}" cy="${p[1]}" r="25"/>`]); }
+    this.g.innerHTML = shapes.sort((a, b) => a[0] - b[0]).map(s => s[1]).join("");
+  }
+  move(deg) {
+    for (const n in deg) this.goal[n] = clamp(deg[n], JOINTS[n][0], JOINTS[n][1]);
+    this.falling = null; this.run();
+  }
+  fall() { this.falling = { from: { ...this.now }, t: 0 }; this.run(); }
+  run() { if (!this.busy) { this.busy = true; this.last = performance.now(); requestAnimationFrame(t => this.frame(t)); } }
+  frame(t) {
+    const dt = calm ? 9 : clamp((t - this.last) / 1000, 0, .05); this.last = t;
+    let moving = false;
+    if (this.falling) {
+      const f = this.falling, k = Math.min((f.t += dt) / .32, 1) ** 2;
+      for (const n of ["shoulder", "elbow", "nod"]) this.goal[n] = this.now[n] = f.from[n] + (PARKED[n] - f.from[n]) * k;
+      if (k < 1) moving = true; else this.falling = null;
+    } else {
+      for (const n of NAMES) {
+        const gap = this.goal[n] - this.now[n], s = JOINTS[n][2] * dt;
+        this.now[n] += clamp(gap, -s, s);
+        if (Math.abs(gap) > .01) moving = true;
+      }
+    }
+    this.draw();
+    if (moving) requestAnimationFrame(u => this.frame(u)); else this.busy = false;
+  }
+}
+
+/* ---- Small helpers for controls ---- */
+function slider(label, min, max, value, unit, on, step = 1) {
+  const id = "s" + $$("input").length + Math.random().toString(36).slice(2, 6);
+  const out = el("output"), inp = el("input", { type: "range", id, min, max, step, value });
+  const show = () => { out.textContent = typeof unit === "function" ? unit(+inp.value) : inp.value.replace("-", "−") + unit; inp.setAttribute("aria-valuetext", out.textContent); };
+  inp.oninput = () => { show(); on(+inp.value); };
+  show();
+  const row = el("div", { className: "row" }, el("label", { htmlFor: id, textContent: label }), out, inp);
+  row.set = v => { inp.value = v; show(); };
+  return row;
+}
+const button = (text, on, main) => el("button", { type: "button", textContent: text, className: main ? "main" : "", onclick: on });
+const btns = (...b) => el("div", { className: "btns" }, ...b);
+const status = text => { const p = el("p", { className: "say", textContent: text }); p.setAttribute("aria-live", "polite"); return p; };
+function check(label, on, checked = false) {
+  const i = el("input", { type: "checkbox", checked, onchange: () => on(i.checked) });
+  return el("label", { className: "check" }, i, label);
+}
+function demo(id, title, ...kids) {
+  const scene = el("div", { className: "scene" }), side = el("div", { className: "side" }, el("h3", { textContent: title }), ...kids);
+  $(id).append(scene, side);
+  return scene;
+}
+const minus = v => String(Math.round(v)).replace("-", "−");
+const deg = v => `${Math.round(Math.abs(v))}°`;
+function pick(buttons, chosen) { buttons.forEach(b => b.setAttribute("aria-pressed", b === chosen)); }
+function loopList(items) {
+  const ol = el("ol", { className: "loop" }), say = items.map(([t, d]) => { const s = el("span", { textContent: d }); ol.append(el("li", {}, el("b", { textContent: t }), s)); return s; });
+  return { ol, set: (i, text, cls = "now") => { ol.children[i].className = cls; say[i].textContent = text; } };
+}
+
+/* ---- 1. Sense, think, act ---- */
+{
+  let ball = 45, step = 0, timer = 0, gap = 0;
+  const side = v => v > 0 ? "left" : "right";
+  const L = loopList([["Sense", ""], ["Think", ""], ["Act", ""]]);
+  const place = () => { const a = ball * Math.PI / 180; lamp.ball = [230 * Math.sin(a), -230 * Math.cos(a), 60]; lamp.draw(); };
+  const idle = () => { step = 0; ["Where is the ball?", "What should I do about it?", "Move the motor."].forEach((t, i) => L.set(i, t, "")); };
+  const next = () => {
+    if (step === 0) {
+      idle(); gap = ball - lamp.goal.yaw;
+      L.set(0, Math.abs(gap) < 1 ? "The ball is right in front of me." : `The ball is ${deg(gap)} to my ${side(gap)}.`);
+    } else if (step === 1) L.set(1, Math.abs(gap) < 1 ? "No need to turn." : `Turn ${side(gap)} by a fifth of that: ${(Math.abs(gap) / 5).toFixed(1)}°.`);
+    else { L.set(2, Math.abs(gap) < 1 ? "Stay still." : "The turning motor moves. Now start again at Sense."); if (Math.abs(gap) >= 1) lamp.move({ yaw: lamp.goal.yaw + gap / 5 }); }
+    step = (step + 1) % 3;
+  };
+  const stop = () => { clearInterval(timer); timer = 0; auto.textContent = "Keep going by itself"; one.disabled = false; };
+  const one = button("Do the next step", next, true);
+  const auto = button("Keep going by itself", () => {
+    if (timer) { stop(); idle(); return; }
+    auto.textContent = "Stop"; one.disabled = true;
+    timer = setInterval(() => {
+      gap = ball - lamp.goal.yaw;
+      if (Math.abs(gap) > .3) lamp.move({ yaw: lamp.goal.yaw + gap / 5 });
+      const ok = Math.abs(gap) < 1;
+      L.set(0, ok ? "The ball is right in front of me." : `The ball is ${deg(gap)} to my ${side(gap)}.`);
+      L.set(1, ok ? "No need to turn." : `Turn ${side(gap)} a little.`);
+      L.set(2, ok ? "Stay still. Keep looking." : "The turning motor moves.");
+    }, 50);
+  });
+  const scene = demo("#d1", "Follow the ball",
+    slider("Move the ball", -80, 80, ball, "°", v => { ball = v; place(); if (!timer) idle(); }), btns(one, auto), L.ol,
+    el("p", { textContent: "Lumo faces you, so its left is your right." }));
+  var lamp = new Lamp(scene, { view: "-260 -370 520 480", az: 12, tall: 28, start: { ...PARKED, ...pose(38) } });
+  place(); idle();
+}
+
+/* ---- 2. Joints ---- */
+{
+  const say = status("Move a slider. The part that moves gets a blue outline."), rows = {};
+  const use = p => { lamp2.hi = null; lamp2.move(p); for (const n in p) rows[n].set(Math.round(p[n])); };
+  for (const n of NAMES) {
+    const [lo, hi] = JOINTS[n];
+    rows[n] = slider(PLAIN[n][0], lo - 20, hi + 20, Math.round(UP[n]), "°", v => {
+      lamp2.hi = n; lamp2.move({ [n]: v });
+      say.textContent = v < lo || v > hi ? `You asked for ${v}°. The limit is ${v < lo ? lo : hi}°, so Lumo stops there.`.replaceAll("-", "−") : `This moves ${PLAIN[n][1]}.`;
+    });
+  }
+  const scene = demo("#d2", "Seven motors, seven sliders", say, ...Object.values(rows),
+    btns(button("Reading pose", () => { use(READ); say.textContent = "This is the pose Lumo uses to light up your book."; }), button("Parked", () => { use(PARKED); say.textContent = "Folded down, ready to switch off."; }), button("Head up", () => { use(UP); say.textContent = "Looking straight ahead."; })),
+    slider("Walk around Lumo", -180, 180, 38, "°", v => { lamp2.az = v; lamp2.draw(); }));
+  var lamp2 = new Lamp(scene);
+  $("#t2").innerHTML = NAMES.map((n, i) => `<tr><td>${i + 1}. ${PLAIN[n][0]}</td><td>${PLAIN[n][1]}</td><td>${JOINTS[n][0]}° to ${JOINTS[n][1]}°</td></tr>`.replaceAll("-", "−")).join("");
+}
+
+/* ---- 3. Feedback ---- */
+{
+  let target = 50, real = 0, guess = 0, sensor = true, last = 0, busy = false;
+  const say = status(""), hand = (a, r) => `${r * Math.sin(a * Math.PI / 180)} ${-r * Math.cos(a * Math.PI / 180)}`;
+  const go = () => { if (!busy) { busy = true; last = performance.now(); requestAnimationFrame(tick); } };
+  const kick = d => { real = clamp(real + (real + d > 110 ? -d : d), -120, 120); go(); };
+  const scene = demo("#d3", "Hit the target",
+    slider("Target", -90, 90, target, "°", v => { target = v; go(); }),
+    btns(button("Give it a shove", () => kick(35), true)),
+    check("Position sensor is on", v => { sensor = v; guess = real; go(); }, true), say,
+    el("p", { textContent: "Now turn the sensor off, move the target, and shove it again." }));
+  scene.classList.add("plain");
+  scene.innerHTML = `<svg viewBox="-150 -140 300 210" role="img" aria-label="A dial with a target line and a motor arm"></svg>`;
+  const svg = $("svg", scene);
+  const draw = () => {
+    const gap = Math.round(target) - Math.round(real), ticks = [-90, -45, 0, 45, 90];
+    svg.innerHTML = `<path d="M${hand(-90, 105)}A105 105 0 0 1 ${hand(90, 105)}" fill="none" stroke="var(--line)" stroke-width="3"/>` +
+      ticks.map(t => `<text x="${124 * Math.sin(t * Math.PI / 180)}" y="${-120 * Math.cos(t * Math.PI / 180) + 5}" text-anchor="middle" font-size="13">${minus(t)}°</text>`).join("") +
+      `<path d="M0 0L${hand(target, 100)}" stroke="var(--good)" stroke-width="5" stroke-dasharray="8 7"/>` +
+      `<path d="M0 0L${hand(real, 86)}" stroke="#d9583c" stroke-width="15" stroke-linecap="round"/><circle r="24" class="part dark"/><circle r="7" class="part ${sensor ? "on" : "off"}"/>` +
+      `<text x="0" y="46" text-anchor="middle" font-size="15">target ${minus(target)}°, real ${minus(real)}°</text>` +
+      `<text x="0" y="64" text-anchor="middle" font-size="13">dashed = target, solid = real arm</text>`;
+    say.textContent = sensor ? (Math.abs(gap) < 1 ? "The gap is 0°. The motor has arrived." : `The gap is ${Math.abs(gap)}°, so the motor keeps pushing.`)
+      : Math.abs(guess - target) > .5 ? "Turning, without checking…" : Math.abs(gap) < 1 ? "No sensor. It happens to be in the right place, but it doesn't know that." : `The motor thinks it has arrived. It is wrong by ${Math.abs(gap)}°.`;
+  };
+  function tick(t) {
+    const dt = calm ? 1 : clamp((t - last) / 1000, 0, .05); last = t;
+    const from = sensor ? real : guess, d = clamp((target - from) * Math.min(6 * dt, 1), -200 * dt, 200 * dt), snap = Math.abs(target - from) < .3;
+    if (sensor) real = snap ? target : real + d; else { guess = snap ? target : guess + d; if (!snap) real += .7 * d; }
+    draw();
+    if (snap) busy = false; else requestAnimationFrame(tick);
+  }
+  draw(); go();
+}
+
+/* ---- 4. Messages ---- */
+{
+  const X = i => 26 + 51.5 * i, start = { ...UP };
+  let to = 3, busy = false;
+  const say = status("Pick a motor, choose an angle, and send."), nums = NAMES.map((n, i) => {
+    const b = button(String(i + 1), () => { to = i; pick(nums, b); setup(); });
+    b.setAttribute("aria-label", `Motor ${i + 1}, ${PLAIN[n][0]}`); return b;
+  });
+  const holder = el("div"), sends = [button("Send: move!", () => send(true), true), button("Ask: where are you?", () => send(false))];
+  let want = 0;
+  const setup = () => {
+    const n = NAMES[to], [lo, hi] = JOINTS[n]; want = Math.round(lamp4.goal[n]);
+    holder.replaceChildren(slider(`Motor ${to + 1} (${PLAIN[n][0]}): go to`, lo, hi, want, "°", v => { want = v; }));
+  };
+  const wire = el("div");
+  const draw = (dot, seen = -1, back = false) => {
+    wire.innerHTML = `<svg viewBox="0 0 360 150" role="img" aria-label="Computer, motor board, then seven motors in a chain">
+      <path d="M66 28H140M236 28H346V72H8V108H${X(6)}" fill="none" stroke="var(--mute)" stroke-width="4"/>
+      <g fill="var(--bg)" stroke="var(--ink)" stroke-width="2"><rect x="4" y="8" width="96" height="40" rx="7"/><rect x="140" y="8" width="104" height="40" rx="7"/>
+      ${NAMES.map((_, i) => `<rect x="${X(i) - 19}" y="88" width="38" height="40" rx="7" ${i <= seen ? `style="fill:${i === to ? "var(--glow)" : "var(--line)"}"` : ""}/>`).join("")}</g>
+      <text x="52" y="33" text-anchor="middle" font-size="14">Computer</text><text x="192" y="33" text-anchor="middle" font-size="14">Motor board</text>
+      ${NAMES.map((_, i) => `<text x="${X(i)}" y="114" text-anchor="middle" font-size="17" ${i <= seen && i === to ? 'style="fill:#1b2a35"' : ""}>${i + 1}</text>`).join("")}
+      ${dot ? `<circle cx="${dot[0]}" cy="${dot[1]}" r="9" fill="${back ? "var(--good)" : "#d9583c"}" stroke="#fff" stroke-width="2"/>` : ""}</svg>`;
+  };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  async function send(isMove) {
+    if (busy) return;
+    busy = true; [...sends, ...nums].forEach(b => b.disabled = true);
+    const n = NAMES[to], angle = want, hop = calm ? 350 : 260, msg = isMove ? `Motor ${to + 1}, go to ${angle}°` : `Motor ${to + 1}, where are you?`;
+    say.textContent = `The message says: "${msg}"`.replace("-", "−");
+    for (const d of [[52, 48], [192, 48]]) { draw(d); await wait(hop * 2); }
+    for (let i = 0; i < 7; i++) { draw([X(i), 84], i); await wait(i === to ? hop * 2 : hop); }
+    if (isMove) { lamp4.hi = n; lamp4.move({ [n]: angle }); say.textContent = `Only motor ${to + 1} moved. The others heard the message, but it wasn't for them.`; }
+    else {
+      for (const d of [[X(to), 84], [192, 48], [52, 48]]) { draw(d, 6, true); await wait(hop * 2); }
+      say.textContent = `Motor ${to + 1} answered: "I'm at ${Math.round(lamp4.now[n])}°." It read that from its position sensor.`.replace("at -", "at −");
+    }
+    draw(null, 6); busy = false; [...sends, ...nums].forEach(b => b.disabled = false);
+  }
+  const scene = demo("#d4", "Send a message", wire, el("div", { className: "btns nums" }, ...nums), holder, btns(...sends), say);
+  var lamp4 = new Lamp(scene, { start });
+  pick(nums, nums[to]); setup(); draw();
+}
+
+/* ---- 5. Power and messages ---- */
+{
+  let power = true, usb = true, limp = false;
+  const say = status("Both are on. Press the button and Lumo moves.");
+  const tell = () => { say.textContent = power && usb ? "Both are on. Press the button and Lumo moves." : power ? "The motors have power, so they hold their pose. But no new messages arrive." : usb ? "Messages still arrive, but the motors have no power. The arm goes limp." : "No power and no messages. Lumo is limp."; };
+  const scene = demo("#d5", "Two cables, two jobs",
+    check("12 V switch is on (power)", v => { power = v; if (!v && !limp) { limp = true; lamp5.fall(); } tell(); }, true),
+    check("USB cable is plugged in (messages)", v => { usb = v; tell(); }, true),
+    btns(button("Send a move", () => {
+      if (power && usb) { const up = limp || lamp5.goal.yaw > 0; limp = false; lamp5.move(up ? { ...UP, yaw: -35 } : { ...READ, yaw: 35 }); say.textContent = "The message arrived, the motors had power, and Lumo moved."; }
+      else say.textContent = !usb ? "Nothing happens. The message can't get to the motors." : "The message arrives, but the motors have no power to move with.";
+    }, true)), say);
+  var lamp5 = new Lamp(scene);
+}
+
+/* ---- 6. Seeing. Same rule as find_ball in brain.py ---- */
+const green = (r, g, b) => g > 70 && g > 1.6 * r && g > 1.6 * b;
+{
+  const W = 32, H = 24, FOV = 60, C = 20, ball = { x: 24, y: 12, far: 1 }, cam = { x: 0, y: 0 };
+  let test = false, timer = 0, lost = 0, spot = null;
+  const canvas = el("canvas", { width: W * C, height: H * C }), ctx = canvas.getContext("2d"), say = status("");
+  canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", "What Lumo's camera sees, as big square pixels. Move the ball with the sliders or by dragging.");
+  const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
+  function color(px, py) {
+    const x = (px + .5 - W / 2) / H * FOV + cam.x, y = (py + .5 - H / 2) / H * FOV + cam.y;
+    const r = 11 / ball.far, dx = (x - ball.x) / r, dy = (y - ball.y) / r, q = dx * dx + dy * dy;
+    if (q < 1) return mix([51, 242, 26], [18, 84, 9], clamp((dx + dy + 1) / 2.6, 0, 1));
+    if (Math.abs(x + 26) < 5 && y > 4 && y < 14) return [205, 80, 62];
+    if (((x + 26) / 9) ** 2 + ((y + 3) / 9) ** 2 < 1) return (px + py) % 2 ? [122, 152, 104] : [104, 134, 90];
+    if (y > 9) return Math.abs(x - 6 - y * .2) < 14 && y > 17 ? [240, 240, 234] : mix([190, 148, 112], [150, 112, 82], clamp((y - 9) / 40, 0, 1));
+    return mix([190, 205, 220], [217, 230, 242], clamp((y + 40) / 50, 0, 1));
+  }
+  function look() {
+    let n = 0, sx = 0, sy = 0;
+    ctx.fillStyle = "#1b2a35"; ctx.fillRect(0, 0, W * C, H * C);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const c = color(x, y), yes = green(...c), v = Math.round((c[0] + c[1] + c[2]) / 3 * .35);
+      if (yes) { n++; sx += x; sy += y; }
+      ctx.fillStyle = `rgb(${test && !yes ? [v, v, v + 8] : c})`; ctx.fillRect(x * C, y * C, C - 1, C - 1);
+    }
+    spot = n < 6 ? null : [(sx / n + .5 - W / 2) / H * FOV, (sy / n + .5 - H / 2) / H * FOV];
+    const cross = (x, y, col, s) => { ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x + s, y); ctx.moveTo(x, y - s); ctx.lineTo(x, y + s); ctx.stroke(); };
+    cross(W * C / 2, H * C / 2, "#1b2a35", 14);
+    if (spot) {
+      const x = (spot[0] / FOV * H + W / 2) * C, y = (spot[1] / FOV * H + H / 2) * C;
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(W * C / 2, H * C / 2); ctx.lineTo(x, y); ctx.stroke(); cross(x, y, "#d01f6f", 16);
+    }
+    const h = spot && Math.round(spot[0]), v = spot && Math.round(spot[1]);
+    say.textContent = !spot ? (n ? `Only ${n} green pixels. That's too few to be sure.` : "No green pixels. Where did the ball go?") + (timer ? " Lumo looks around for it." : "")
+      : `${n} green pixels. ` + (h || v ? "Their middle is " + [h && `${deg(h)} to the ${h > 0 ? "right" : "left"}`, v && `${deg(v)} ${v > 0 ? "down" : "up"}`].filter(Boolean).join(" and ") + "." : "Their middle is in the center. Found it!");
+  }
+  const turn = () => {
+    if (spot) { lost = 0; cam.x = clamp(cam.x + spot[0] / 5, -85, 85); cam.y = clamp(cam.y + spot[1] / 5, -35, 60); }
+    else if (timer && (lost += .05) > 1) { cam.x = 70 * Math.sin(2 * Math.PI * (lost - 1) / 8); cam.y = 15 + 25 * Math.sin(2 * Math.PI * (lost - 1) / 5); }
+    look();
+  };
+  const sx = slider("Ball left and right", -60, 60, ball.x, "°", v => { ball.x = v; look(); }), sy = slider("Ball up and down", -30, 40, ball.y, "°", v => { ball.y = v; look(); });
+  const one = button("Take one look and turn", turn, true), auto = button("Keep looking", () => {
+    if (timer) { clearInterval(timer); timer = 0; } else timer = setInterval(turn, 50);
+    lost = 0; auto.textContent = timer ? "Stop looking" : "Keep looking"; one.disabled = !!timer; look();
+  });
+  const drag = e => {
+    const b = canvas.getBoundingClientRect();
+    ball.x = clamp(((e.clientX - b.left) / b.width * W - W / 2) / H * FOV + cam.x, -60, 60); ball.y = clamp(((e.clientY - b.top) / b.height * H - H / 2) / H * FOV + cam.y, -30, 40);
+    sx.set(Math.round(ball.x)); sy.set(Math.round(ball.y)); look();
+  };
+  canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); drag(e); };
+  canvas.onpointermove = e => { if (canvas.hasPointerCapture(e.pointerId)) drag(e); };
+  const scene = demo("#d6", "Be Lumo's eye", el("p", { textContent: "Drag the ball, or use the sliders. The pink cross marks the middle of the green pixels." }),
+    sx, sy, slider("Ball distance", 1, 12, 1, v => v < 3 ? "near" : v < 8 ? "far" : "very far", v => { ball.far = v; look(); }, .5),
+    check("Show only what passes the green test", v => { test = v; look(); }), btns(one, auto), say);
+  scene.append(canvas); scene.classList.add("eye"); look();
+}
+{
+  const c = [122, 152, 104], sw = el("div", { className: "swatch" }), list = el("ul"), say = status("");
+  const show = () => {
+    const [r, g, b] = c, line = (ok, t) => `<li>${ok ? "✓" : "✗"} ${t}</li>`;
+    sw.style.background = `rgb(${c})`;
+    list.innerHTML = line(g > 70, `Green (${g}) is more than 70`) + line(g > 1.6 * r, `Green (${g}) is more than 1.6 × red (${Math.round(1.6 * r)})`) + line(g > 1.6 * b, `Green (${g}) is more than 1.6 × blue (${Math.round(1.6 * b)})`);
+    say.textContent = green(...c) ? "All three are true. Lumo counts this pixel as ball." : "At least one is false. Lumo ignores this pixel.";
+  };
+  const rows = ["Red", "Green", "Blue"].map((n, i) => slider(n, 0, 255, c[i], "", v => { c[i] = v; show(); }));
+  const set = v => { v.forEach((x, i) => { c[i] = x; rows[i].set(x); }); show(); };
+  const scene = demo("#d6b", "Mix a color", ...rows, btns(button("Leaf", () => set([122, 152, 104])), button("Ball", () => set([51, 242, 26])), button("Ball in shadow", () => set([18, 84, 9])), button("White paper", () => set([240, 240, 234]))));
+  scene.classList.add("plain"); scene.style.placeItems = "stretch"; scene.style.alignContent = "start";
+  list.style.cssText = "list-style:none;padding:0;margin:.75rem 0"; scene.append(sw, list, say); show();
+}
+
+/* ---- 7. Balance. Tipping force in newtons, measured with tip_force from tip.py ---- */
+{
+  const WIDE = [[85, "17 cm"], [112, "22 cm"], [140, "28 cm"]], KG = [0, .6, 1.25, 2];
+  const TIP = [[1.7, 3.6, 5.6, 8.6], [3.1, 5.5, 8.8, 12.7], [4.5, 8, 12.1, 16.9]];
+  let w = 1, m = 2, push = 0;
+  const say = status("");
+  const show = () => {
+    const f = WIDE[w][0], kg = KG[m], lim = TIP[w][m], over = push > lim;
+    lamp7.foot = f; lamp7.plate = kg * 13; lamp7.draw();
+    const bx = 83.1 / (1.409 + kg), by = -(224.3 + 15 * kg) / (1.409 + kg), px = 197, py = -285;
+    marks.innerHTML = `<path d="M${bx} ${by}V0" stroke="#0b57b5" stroke-width="3" stroke-dasharray="6 5"/><circle cx="${bx}" cy="${by}" r="9" fill="#fff" stroke="#0b57b5" stroke-width="5"/>
+      <path d="M${f + 10} -4l-9 20h18z" fill="#b3261e" stroke="#fff"/>` + (push ? `<path d="M${px - 62 - push * 5} ${py - 60}h${push * 5 + 34}" stroke="#b3261e" stroke-width="8"/><path d="M${px - 30} ${py - 76}v32l24 -16z" fill="#b3261e"/>` : "");
+    all.style.transform = over ? "rotate(38deg)" : ""; all.style.transformOrigin = `${f + 10}px 0px`;
+    say.textContent = over ? `It tips over! This base can take about ${lim} N.` : push ? `Still standing at ${push} N. Push harder?` : "Nobody is pushing. The balance point is above the base, so Lumo stands.";
+  };
+  const scene = demo("#d7", "Try to tip Lumo over",
+    slider("Width of the feet", 0, 2, w, v => WIDE[v][1], v => { w = v; show(); }), slider("Extra weight in the base", 0, 3, m, v => KG[v] + " kg", v => { m = v; show(); }),
+    slider("Push on the head", 0, 18, 0, " N", v => { push = v; show(); }, .5), say,
+    el("p", { textContent: "Blue circle: the balance point. Red triangle: the edge it would tip over. Dark block: the extra weight, hidden inside the base." }));
+  var lamp7 = new Lamp(scene, { view: "-165 -400 500 460", az: -90, tall: 0, start: { ...PARKED, shoulder: 5, elbow: 55, nod: -48 } });
+  const all = document.createElementNS("http://www.w3.org/2000/svg", "g"), marks = all.cloneNode();
+  lamp7.svg.append(all); all.append(lamp7.g, marks); if (!calm) all.style.transition = "transform .5s ease-in";
+  show();
+}
+
+/* ---- 8. Hearing, thinking, talking ---- */
+{
+  const T = ["Speech detector", "Speech to text", "Name and stop check", "AI", "Safe list check", "Voice and motors"];
+  const D = ["Is that a voice?", "Which words?", "Is it for me? Is it a stop word?", "What should I say and do?", "Is that action on the list?", "Say it and do it."];
+  const said = t => ["Yes, that's a voice.", `"${t}"`];
+  const CASES = [
+    ["“Lumo, turn on the reading light.”", [...said("Lumo, turn on the reading light."), "I heard my name. Not a stop word.", 'say: "Here is your light." action: read', '"read" is on the list. Allowed.', 'Says "Here is your light." and moves to the reading pose.'], "read"],
+    ["“What's for dinner?”", [...said("What's for dinner?"), "Nobody said Lumo, so I ignore it."], ""],
+    ["“Stop!”", [...said("Stop!"), "A stop word! Skip the AI.", null, null, 'Folds down, switches off and says "Okay, going to sleep."'], "sleep"],
+    ["“Lumo, fly to the Moon!”", [...said("Lumo, fly to the Moon!"), "I heard my name. Not a stop word.", 'say: "I can\'t fly, sorry." action: none', '"none" is on the list. Allowed.', 'Says "I can\'t fly, sorry." and doesn\'t move.'], ""],
+    ["“Lumo, dance!” and the AI makes a mistake", [...said("Lumo, dance!"), "I heard my name. Not a stop word.", 'say: "Watch this!" action: explode', '"explode" is not on the list. Changed to none.', 'Says "Watch this!" but doesn\'t move.'], ""],
+    ["A door slams", ["No, that isn't a voice."], ""],
+  ];
+  const L = loopList(T.map((t, i) => [`${i + 1}. ${t}`, D[i]]));
+  let run = 0;
+  const say = async (c, b) => {
+    const me = ++run, [, steps, action] = c;
+    pick(bs, b); T.forEach((_, i) => L.set(i, D[i], "")); lamp8.lit = false; lamp8.move(UP);
+    for (let i = 0; i < 6; i++) {
+      if (steps[i]) L.set(i, steps[i]); else L.set(i, "Skipped.", "skip");
+      if (i === (action === "sleep" ? 2 : 5) && action) { lamp8.lit = action === "read"; lamp8.move(action === "read" ? READ : PARKED); }
+      if (steps[i]) await new Promise(r => setTimeout(r, 700));
+      if (me !== run) return;
+    }
+  };
+  const bs = CASES.map(c => button(c[0], () => say(c, b(c)))), b = c => bs[CASES.indexOf(c)];
+  const scene = demo("#d8", "What happens when Lumo hears…", btns(...bs), L.ol);
+  var lamp8 = new Lamp(scene);
+}
+
+/* ---- 9. Ways to stop ---- */
+{
+  let busy = false, down = false;
+  const say = status("Lumo is awake. Pick a way to stop it."), mode = [["Quiet and listening", false], ["Busy thinking or talking", true]].map(([t, v]) => {
+    const b = button(t, () => { busy = v; pick(mode, b); up(); }); return b;
+  });
+  const up = () => { down = false; lamp9.move({ ...UP, yaw: 20 }); say.textContent = "Lumo is awake. Pick a way to stop it."; };
+  const park = t => { down = true; lamp9.move(PARKED); say.textContent = t; };
+  const tryStop = (ok, yes, no) => () => { if (down) { say.textContent = "Lumo has already stopped. Wake it up first."; return; } if (ok()) park(yes); else say.textContent = no; };
+  const scene = demo("#d9", "Stop that robot!", el("p", { textContent: "Right now Lumo is:" }), btns(...mode), el("p", { textContent: "Now try to stop it:" }),
+    btns(button("Say “Lumo, time to rest, please”", tryStop(() => !busy, "It worked, but it was slow. The AI had to work out what you meant, and it could have got it wrong.", "Lumo missed it. It can't listen properly while it's thinking or talking.")),
+      button("Say “Stop!”", tryStop(() => !busy, "It worked. The program knows the word \"stop\", so it skipped the AI and parked.", "Lumo missed it. Skipping the AI doesn't help if Lumo isn't listening. Say it again when it's quiet, or use another way.")),
+      button("Press the 4 key", tryStop(() => true, "It worked. The keyboard doesn't use the voice programs at all, so Lumo parked.")),
+      button("Flip the 12 V switch", () => { if (down) { say.textContent = "Lumo has already stopped. Wake it up first."; return; } down = true; lamp9.fall(); say.textContent = "It always works. But there was no time to park, so the arm dropped."; })),
+    say, btns(button("Wake Lumo up", up, true)));
+  var lamp9 = new Lamp(scene, { start: { ...UP, yaw: 20 } });
+  pick(mode, mode[0]);
+}
+
+/* ---- Questions: [question, [answer, explanation, right?]...] ---- */
+const QUIZ = [
+  ["A music box plays the same tune whatever happens around it. Is it a robot?",
+    ["Yes, because it moves by itself.", "Moving is only the last part, Act. The music box never checks what is happening around it."],
+    ["No, because it doesn't sense anything.", "It only acts. It doesn't sense and it doesn't think, so nothing around it can change what it does.", 1],
+    ["Yes, because it has a motor.", "Lots of things have motors, like fans and mixers. A robot also has to sense and decide."]],
+  ["The elbow can go from 30° to 85°. The program asks it for 120°. What happens?",
+    ["It goes to 120° anyway.", "Then the limit would be useless. The program checks every number before it uses it."],
+    ["It doesn't move at all.", "It could have been built that way, but Lumo's program does something gentler: it goes as far as allowed."],
+    ["It goes to 85° and stops there.", "85° is the biggest angle allowed, so the program uses 85° instead of 120°.", 1]],
+  ["You push Lumo's head to one side and let go. Its motors are on. Why does the head come back?",
+    ["The sensor sees a gap, so the motor closes it.", "Your push made the real angle different from the target. That's feedback working.", 1],
+    ["There is a spring inside.", "A spring would do it, but Lumo doesn't need one. The motor does the work after the sensor notices the gap."],
+    ["The motor remembers your push and copies it backwards.", "It doesn't need to know about your push. It only compares where it is with where it should be."]],
+  ["By mistake, two motors are both number 3. You send \"Motor 3, go to 20°\". What happens?",
+    ["Neither moves.", "Each motor only checks its own number. Both of them see a match."],
+    ["Both try to go to 20°.", "Each one thinks the message is for it. If you ask them a question, both answer at once and the answers get mixed up. So every number must be different.", 1],
+    ["The nearest one moves.", "The motors don't know who is nearest. Every motor hears the message, and each decides only by its number."]],
+  ["Lumo's arm has gone limp, but the computer says it is still sending messages. What should you check first?",
+    ["The 12 V supply and its switch.", "Limp means the motors have no strength. That comes from the 12 V supply, not from the messages. Ask an adult to check the wiring.", 1],
+    ["The USB cable.", "If only the USB cable were out, the motors would still have power and would hold their pose."],
+    ["The camera.", "The camera helps Lumo see. It doesn't give the motors power."]],
+  ["You put on a bright green T-shirt and sit in front of Lumo. What will it probably do?",
+    ["Ignore you, because you aren't a ball.", "Lumo doesn't know what a ball is. It never checks the shape, only the color."],
+    ["Follow your T-shirt.", "The rule only asks \"is it very green?\", so your T-shirt passes. To fix that, you'd need a better rule, such as one that checks for roundness.", 1],
+    ["Switch itself off.", "Nothing in the seeing rule does that. It just finds green and turns toward it."]],
+  ["You can change one thing to make a lamp harder to tip. Which one helps?",
+    ["Make the head heavier.", "That moves the balance point toward the head and closer to the edge, so the lamp tips more easily."],
+    ["Make the arm longer.", "A longer arm moves the head further out and up. A push up there works like a longer lever."],
+    ["Make the feet wider apart.", "The tipping edge moves further from the balance point, so it takes a bigger push.", 1]],
+  ["The AI answers with the action \"jump\". What does Lumo do?",
+    ["It jumps.", "Nobody wrote a jump move, and the AI can't make one up. It doesn't control the motors."],
+    ["Its action becomes \"none\", so it carries on as before.", "\"jump\" isn't one of the five allowed words, so the program swaps it for \"none\".", 1],
+    ["It asks the AI again until it gets a good answer.", "It could have been built that way, but then you might wait a long time. Changing it to \"none\" is quick and safe."]],
+  ["Why does Lumo fold down before it cuts its own power?",
+    ["To save electricity.", "Folding down uses a little electricity. The reason is about what happens next."],
+    ["Because motors with no power go limp.", "If the arm were up high, it would drop. Parked, it is already as low as it goes.", 1],
+    ["So that the camera can rest.", "Cameras don't get tired. Think about what holds the arm up."]],
+  ["You changed three things at once, and now Lumo acts strangely. What would have been better?",
+    ["Change one thing, test, then change the next.", "Then, when something goes wrong, you know which change did it. Engineers work like this too.", 1],
+    ["Never change anything.", "Then you'd never learn how it works. You have a saved copy, so it's safe to try."],
+    ["Change more things until it works.", "That might work by luck, but you wouldn't know why, or what to fix next time."]],
+];
+
+/* ---- Lessons, questions and navigation ---- */
+const lessons = $$("main section"), links = [];
+lessons.forEach((s, i) => {
+  const a = el("a", { href: "#" + s.id }, el("b", { textContent: i + 1 }), el("span", { textContent: s.dataset.name }));
+  a.setAttribute("aria-label", `Lesson ${i + 1}: ${s.dataset.name}`);
+  links.push(a); $("nav ol").append(el("li", {}, a));
+  const [q, ...answers] = QUIZ[i], why = el("p", { className: "why" }), box = el("div", { className: "quiz" }, el("h3", { textContent: "Quick check" }), el("p", { textContent: q }));
+  why.setAttribute("aria-live", "polite");
+  const bs = answers.map(([text, reason, right]) => {
+    const b = button(text, () => {
+      bs.forEach(x => x.className = ""); b.className = right ? "right" : "wrong";
+      why.replaceChildren(el("b", { className: right ? "right" : "wrong", textContent: right ? "✓ Yes. " : "✗ Not quite. " }), reason);
+      if (right) { a.classList.add("done"); a.setAttribute("aria-label", `Lesson ${i + 1}: ${s.dataset.name}, question answered`); }
+    });
+    return b;
+  });
+  box.append(btns(...bs), why); s.append(box);
+  $("h2", s).tabIndex = -1;
+});
+function show(first) {
+  const i = Math.max(0, lessons.findIndex(s => "#" + s.id === location.hash));
+  lessons.forEach((s, k) => s.hidden = k !== i);
+  links.forEach((a, k) => k === i ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  document.title = `${lessons[i].dataset.name} · How Lumo works`;
+  const p = $(".pager"), link = (k, cls, t) => el("a", { href: "#" + lessons[k].id, className: cls, textContent: t });
+  p.replaceChildren();
+  if (i > 0) p.append(link(i - 1, "", "← Back"));
+  if (i < lessons.length - 1) p.append(link(i + 1, "next", `Next: ${lessons[i + 1].dataset.name} →`));
+  if (!first) { scrollTo(0, 0); $("h2", lessons[i]).focus({ preventScroll: true }); }
+}
+addEventListener("hashchange", () => show());
+show(true);
+</script>
+</body>
+</html>

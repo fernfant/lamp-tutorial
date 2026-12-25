@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Lumo for engineers: how a lamp robot really works</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #e8eff4; --panel: #fff; --ink: #1b2a35; --mute: #4a5d6b; --line: #b9c8d3;
+  --glow: #ffd45c; --hi: #0b57b5; --good: #17752f; --bad: #b23a26; --sky1: #d9e6f2; --sky2: #a9bfd3; --desk: #b88f6b;
+  --round: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111b24; --panel: #1b2833; --ink: #e7eef3; --mute: #a9bac6; --line: #3c5061;
+    --hi: #6fb6ff; --good: #6fdc8a; --bad: #ff9d88; --sky1: #3b4f63; --sky2: #25364a; --desk: #6d5240;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1.125rem/1.6 system-ui, sans-serif; }
+.wrap { max-width: 1180px; margin: auto; padding: 1rem 1rem 3rem; }
+h1, h2, h3 { font-family: var(--round); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: 1.25rem; margin: 0 0 .75rem; }
+h2 { font-size: clamp(1.8rem, 5vw, 2.6rem); margin: 0 0 1rem; outline: none; }
+h3 { font-size: 1.3rem; margin: 2.25rem 0 .5rem; }
+p, main ul, main ol, table { max-width: 64ch; }
+dfn { font-style: normal; font-weight: 700; }
+a { color: inherit; }
+code, pre { font-family: var(--mono); font-size: .9em; }
+pre { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; overflow-x: auto; line-height: 1.5; }
+:focus-visible { outline: 3px solid #2f7fd6; outline-offset: 2px; }
+
+nav ol { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+nav a { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 8px; text-decoration: none; font-family: var(--round); font-weight: 600; background: var(--panel); }
+nav a span { display: none; }
+nav a[aria-current] { background: var(--glow); color: #1b2a35; }
+nav a.done b::after { content: "✓"; color: var(--good); font-size: .75em; vertical-align: super; }
+nav a[aria-current].done b::after { color: inherit; }
+@media (min-width: 1000px) {
+  .wrap { display: grid; grid-template-columns: 215px minmax(0, 1fr); gap: 0 2.5rem; padding-top: 2rem; }
+  header { position: sticky; top: 2rem; align-self: start; }
+  nav ol { display: block; }
+  nav a { justify-content: flex-start; gap: .6rem; padding: 0 .75rem; font-size: 1rem; background: none; }
+  nav a:hover { background: var(--panel); }
+  nav a[aria-current] { background: var(--glow); }
+  nav a b { min-width: 2.3em; }
+  nav a span { display: inline; }
+}
+
+.demo { background: var(--panel); border-radius: 14px; overflow: hidden; margin: 1.5rem 0; display: grid; }
+.demo .side { padding: 1rem 1.1rem 1.2rem; min-width: 0; }
+.demo h3 { margin: 0 0 .4rem; }
+.demo p { margin: .4rem 0; }
+@media (min-width: 720px) { .demo.two { grid-template-columns: 1.05fr 1fr; } }
+.scene { background: linear-gradient(var(--sky1), var(--sky2) 72%, var(--desk) 72%); display: grid; place-items: center; min-width: 0; }
+.scene svg { width: 100%; max-height: 460px; display: block; }
+.plain { background: none; padding: .75rem; }
+.eye { background: none; place-items: start stretch; }
+.plain svg { max-height: 380px; }
+svg text { font-family: var(--round); font-weight: 700; fill: var(--ink); }
+
+.cream { fill: #f2e8d6; } .coral { fill: #f07a5e; } .dark { fill: #2b2e30; } .off { fill: #ccc4b2; } .on { fill: #ffe68c; }
+.beam { fill: #ffe68c; opacity: .4; } .ball { fill: #33f21a; stroke: #0d6b05 !important; }
+.part { stroke: #2b2520; stroke-width: 1.6; stroke-linejoin: round; }
+.part.hi { stroke: var(--hi); stroke-width: 5; }
+.beam.part { stroke: none; }
+
+.row { display: grid; grid-template-columns: 1fr auto; gap: 0 .75rem; margin: .5rem 0; font-size: 1rem; }
+.row output { font-variant-numeric: tabular-nums; font-weight: 700; }
+.row input { grid-column: 1 / -1; width: 100%; height: 32px; margin: 0; accent-color: #d9583c; }
+button { font: 600 1rem var(--round); min-height: 44px; padding: .5rem 1rem; border-radius: 10px; border: 2px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+button:hover { border-color: var(--ink); }
+button.main, button[aria-pressed=true] { background: var(--glow); border-color: var(--glow); color: #1b2a35; }
+button:disabled { opacity: .5; cursor: default; }
+.btns { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
+.btns.nums { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.btns.nums button { padding: .5rem 0; }
+kbd { font: 600 .9em var(--mono); border: 1px solid var(--line); border-radius: 5px; padding: 0 .35em; background: var(--panel); }
+.say { min-height: 3.2em; font-weight: 600; }
+.check { display: flex; gap: .6rem; align-items: center; min-height: 44px; cursor: pointer; }
+.check input { width: 22px; height: 22px; flex: none; accent-color: #d9583c; }
+
+.loop { list-style: none; padding: 0; margin: .75rem 0; }
+.loop li { border-left: 5px solid var(--line); padding: .3rem .8rem; margin: .35rem 0; min-height: 3.6em; color: var(--mute); }
+.loop li.now { border-color: var(--glow); color: var(--ink); }
+.loop li.skip { opacity: .6; }
+.loop b { font-family: var(--round); display: block; }
+.loop li.now b { color: var(--ink); }
+
+.quiz { margin: 2.5rem 0 1.5rem; padding: 0; border: 0; border-top: 3px solid var(--line); }
+.quiz .btns { flex-direction: column; align-items: stretch; max-width: 64ch; }
+.quiz button { text-align: left; font-family: inherit; font-weight: 500; line-height: 1.4; }
+.quiz button.right { border-color: var(--good); }
+.quiz button.wrong { border-color: var(--bad); }
+.why { min-height: 4.8em; }
+.why b.right { color: var(--good); } .why b.wrong { color: var(--bad); }
+
+table { border-collapse: collapse; width: 100%; font-size: 1rem; }
+th, td { text-align: left; padding: .4rem .6rem .4rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+canvas { width: 100%; display: block; touch-action: none; cursor: grab; }
+.swatch { height: 70px; border-radius: 10px; border: 1px solid var(--line); }
+.adult { border-left: 5px solid var(--bad); padding: .1rem 0 .1rem 1rem; max-width: 64ch; }
+details { margin: .75rem 0; max-width: 64ch; }
+summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+summary::before { content: "▸"; margin-right: .5rem; }
+details[open] summary::before { content: "▾"; }
+.pager { display: flex; justify-content: space-between; gap: 1rem; margin: 2rem 0; }
+.pager a { font: 600 1.05rem var(--round); padding: .7rem 1.1rem; border-radius: 10px; background: var(--panel); text-decoration: none; }
+.pager a.next { background: var(--glow); color: #1b2a35; margin-left: auto; }
+footer { font-size: 1rem; color: var(--mute); border-top: 1px solid var(--line); }
+nav ol { grid-template-columns: repeat(11, 1fr); }
+.demo { --s1: #257de0; --s2: #f47230; }
+.eq { font: .92rem/1.55 var(--mono); white-space: pre; overflow-x: auto; background: var(--panel); border-left: 4px solid var(--glow); padding: .7rem 1rem; margin: 1rem 0; max-width: 100%; width: fit-content; }
+.eq.live { background: var(--bg); width: auto; font-size: .84rem; }
+.note { border-left: 4px solid var(--line); padding-left: 1rem; color: var(--mute); }
+.plain { place-items: stretch; align-content: center; }
+.plot { width: 100%; display: block; }
+#d9 .plot { max-width: 720px; }
+.plot text { font: 500 13px system-ui, sans-serif; fill: var(--mute); }
+.plot .grid { stroke: var(--line); stroke-width: 1; opacity: .55; }
+.line { fill: none; stroke-width: 2.4; stroke-linejoin: round; } .line.thin { stroke-width: 2; }
+.line.s1 { stroke: var(--s1); } .line.s2 { stroke: var(--s2); } .line.ref { stroke: var(--mute); stroke-dasharray: 6 5; stroke-width: 2; }
+.dot { fill: var(--s1); stroke: var(--panel); stroke-width: 2; } .fill2 { fill: var(--s2); } .band { fill: var(--s1); opacity: .16; }
+.cross { stroke: var(--ink); stroke-width: 1; }
+.legend { display: flex; flex-wrap: wrap; gap: .2rem 1.1rem; font-size: .95rem; padding-left: .3rem; }
+.legend i { display: inline-block; width: 20px; border-top: 3px solid var(--s1); vertical-align: middle; margin-right: .4rem; }
+.legend i.round { width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--s1); } .legend i.s2 { border-color: var(--s2); } .legend i.ref { border-top: 2px dashed var(--mute); }
+.demo p.read { font-size: .92rem; color: var(--mute); min-height: 3em; margin: .2rem .3rem; }
+.bone { fill: none; stroke: var(--s1); stroke-width: 4; stroke-linejoin: round; } .bone.ghost { stroke-dasharray: 3 7; stroke-width: 3; opacity: .8; }
+.knob { fill: #fff; stroke: var(--s1); stroke-width: 4; } .drop { fill: none; stroke: var(--ink); stroke-width: 2; stroke-dasharray: 5 5; }
+.zone { fill: var(--s1); opacity: .3; } .limit { fill: none; stroke: var(--ink); stroke-dasharray: 3 8; opacity: .5; }
+.target { fill: var(--s2); fill-opacity: .6; stroke: #fff; stroke-width: 3; }
+.bar { display: grid; grid-template-columns: 1fr auto; font-size: 1rem; margin: .6rem 0; }
+.bar i { grid-column: 1 / -1; height: 10px; border-radius: 4px; background: var(--bg); overflow: hidden; } .bar u { display: block; height: 100%; background: var(--s1); border-radius: 0 4px 4px 0; } .bar u.over { background: #dc3c3d; }
+.pair { display: grid; gap: 0 1.5rem; } @media (min-width: 720px) { .pair { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); } }
+.bytes { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 5px; margin: .75rem 0; } .bytes button { padding: .4rem .2rem; display: grid; } .bytes b { font: 700 1.3rem var(--mono); } .bytes span { font-size: .8rem; font-weight: 500; }
+.bits { display: grid; grid-template-columns: repeat(8, minmax(0, 52px)); gap: 4px; margin: .5rem 0; } .bits button { padding: .4rem 0; font: 700 1.1rem var(--mono); }
+.mid { max-width: 640px; }
+textarea, input[type=text] { font: 1rem/1.5 var(--mono); width: 100%; padding: .6rem .7rem; border: 2px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); margin: .4rem 0; }
+.answer { display: flex; align-items: center; gap: .6rem; } .answer input[type=text] { width: 9rem; background: var(--panel); } .quiz .answer button { text-align: center; font-family: var(--round); font-weight: 600; }
+.quiz .why { min-height: 1.6em; } .ticks { list-style: none; padding: 0; margin: .5rem 0; }
+@media (prefers-color-scheme: dark) { .demo { --s1: #338ced; --s2: #e76624; } }
+@media (max-width: 719px) { .plot text { font-size: 18px; } .eq.live { white-space: pre-wrap; padding: .6rem .7rem; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Lumo for engineers</h1>
+  <nav aria-label="Chapters"><ol></ol></nav>
+</header>
+<main>
+<section id="c1" data-name="The whole system">
+  <h2>The whole system</h2>
+  <p>Lumo is a desk lamp robot: seven motors, a camera, a microphone, a speaker and a ring of 24 LEDs. This is the engineer's tour. You'll use the real equations, read the real Python, and find a real bug.</p>
+  <p class="note"><b>Status:</b> the lamp has been designed and simulated, not built. The simulator uses MuJoCo, a physics engine made for robotics. Weights of printed parts and motor friction are estimates, so expect the real lamp to differ. Voice works in live tests but is still being debugged.</p>
+  <p>The software is a set of loops, each running at its own speed:</p>
+  <table>
+    <thead><tr><th>Loop</th><th>Period</th><th>Job</th></tr></thead>
+    <tbody>
+      <tr><td>Physics and motor targets</td><td>2 ms (500 Hz)</td><td>move each joint a little, obey speed and force limits</td></tr>
+      <tr><td>Brain</td><td>50 ms (20 Hz)</td><td>take a picture, find the ball, choose new angles</td></tr>
+      <tr><td>Listening</td><td>32 ms (about 31 Hz)</td><td>decide whether each slice of sound is speech</td></tr>
+      <tr><td>AI answer</td><td>seconds</td><td>turn a sentence into a reply and an action</td></tr>
+    </tbody>
+  </table>
+  <p>In live tests the AI took between about 1.4 and 13 seconds to think. If it shared one loop with the brain, the lamp would be blind for all of that time. So listening and thinking run in separate <dfn>processes</dfn>: programs the operating system runs side by side, each with its own memory. They talk to the main program by sending messages through pipes.</p>
+  <div class="demo two" id="d1"></div>
+  <p>This is the general rule for robots: <b>never let a slow, unpredictable job block a fast, regular one.</b> A loop with a deadline is called <dfn>real-time</dfn>. Being late counts as being wrong.</p>
+</section>
+
+<section id="c2" data-name="Where is the head?">
+  <h2>Where is the head?</h2>
+  <p>The motors only know angles. You care about where the head is. Going from angles to position is called <dfn>forward kinematics</dfn>, and it's right-angled triangles stacked end to end.</p>
+  <p>Look at Lumo from the side. Measure each part's tilt from vertical, with forward as positive. Joint angles add up along the arm, because each motor carries everything after it:</p>
+  <div class="eq">α₁ = shoulder
+α₂ = shoulder + elbow
+α₃ = shoulder + elbow + nod   (how far the head looks down)</div>
+  <p>A part of length L tilted by α reaches L·sin α forward and L·cos α up. Both arm parts are 105 mm long, and the shoulder sits 117 mm above the desk. So the neck joint is at:</p>
+  <div class="eq">forward = 105·sin α₁ + 105·sin α₂
+height  = 117 + 105·cos α₁ + 105·cos α₂</div>
+  <p>The camera is another 39 mm along the neck and 93.5 mm out at a right angle to it, which adds one more pair of terms.</p>
+  <div class="demo two" id="d2"></div>
+  <p>These are the same numbers the simulator uses. With its joints at −20.97°, 61.74° and −32.32°, the simulator puts the camera 129.1 mm forward and 319.4 mm up. The formula above gives the same to within a millimetre.</p>
+</section>
+
+<section id="c3" data-name="Working backwards">
+  <h2>Working backwards</h2>
+  <p>Usually you have the opposite problem: "put the neck <em>there</em>". Which angles do that? That's <dfn>inverse kinematics</dfn>, and it's harder. There may be two answers, one, or none.</p>
+  <p>With two equal arm parts, the arm and the straight line from shoulder to target make an isosceles triangle. Call that line d. The cosine rule gives the elbow, and symmetry gives the shoulder:</p>
+  <div class="eq">d² = forward² + (height − 117)²
+elbow    = arccos( (d² − 2·105²) / (2·105²) )
+shoulder = atan2(forward, height − 117) − elbow / 2</div>
+  <p>(<code>atan2(a, b)</code> is arctan(a/b), but it gets the quadrant right and never divides by zero.) Then you check the limits. Lumo's shoulder is allowed −30° to 5°, and its elbow 30° to 85°.</p>
+  <div class="demo two" id="d3"></div>
+  <p>The shaded patch is everywhere the neck can go. It's surprisingly small! One good reason for tight limits: if the power fails, the arm drops onto its end stops and stays above the desk.</p>
+  <h3>What Lumo really does</h3>
+  <p>To follow a ball, the head only has to point in the right direction, so Lumo skips inverse kinematics. One number, the look-down angle, is shared between three joints:</p>
+  <pre>def pose(pitch):
+    k = min(max((pitch - 10) / 50, 0), 1)
+    sh, el = -22 + 17 * k, 60 + 25 * k
+    return {"shoulder": sh, "elbow": el, "nod": pitch - sh - el}</pre>
+  <p>Check the last line against α₃ above. Whatever the arm does, the nod joint cancels it, so the three angles always add up to <code>pitch</code>. Choosing the simplest method that does the job is good engineering.</p>
+</section>
+
+<section id="c4" data-name="Torque">
+  <h2>Can the motors hold it up?</h2>
+  <p>A turning force is called <dfn>torque</dfn>, measured in newton metres (N·m). It is force times the sideways distance from the joint. Hold a bag of sugar close to your chest, then at arm's length: same weight, much more torque.</p>
+  <div class="eq">torque = Σ mass × 9.81 × horizontal distance from the joint</div>
+  <p>The Σ means "add up for every part the joint carries". The shoulder carries almost everything: both arm parts, the neck and the head, about 0.7 kg in all.</p>
+  <div class="demo two" id="d4"></div>
+  <p>Press <b>Reading pose</b>. The shoulder needs about 0.85 N·m, and the program allows 1.03. That's 83% of the limit just to hold still, which leaves little for moving or for a heavier head. If you were on the design team, this is a number you'd bring to the next meeting.</p>
+  <h3>Torque costs current</h3>
+  <p>Torque comes from electric <dfn>current</dfn>, measured in amps (A). The motor's data sheet gives two useful points at 12 V: 0.9 A at its rated load of 10 kg·cm (about 0.98 N·m), and 2.7 A when stalled, meaning pushing as hard as it can without turning. Power is voltage times current, P = V × I.</p>
+  <p>If all seven stalled together, that would be 7 × 2.7 = 18.9 A, or about 227 W. A basic USB port gives a few watts. That's why the motors have their own 12 V supply with a switch, and why <b>an adult must do the mains power, the 12 V wiring and the first power-on</b>. A current that size can melt thin wires.</p>
+</section>
+
+<section id="c5" data-name="Control loops">
+  <h2>Control loops</h2>
+  <p>How does a joint get to its target and stay there? It measures its error hundreds of times a second and keeps correcting. The simulator's motors use two terms:</p>
+  <div class="eq">torque = kp × (target − angle) − kd × speed</div>
+  <ul>
+    <li><b>kp</b> is the stiffness, the <dfn>proportional</dfn> term. It acts like a spring pulling toward the target.</li>
+    <li><b>kd</b> is the damping, the <dfn>derivative</dfn> term. It acts like moving through honey, and it stops the spring from bouncing.</li>
+  </ul>
+  <p>Engineers call this <dfn>PD control</dfn>. Lumo's simulator uses kp = 20 N·m per radian. (A radian is about 57.3°.)</p>
+  <div class="demo two" id="d5"></div>
+  <h3>Three things to discover</h3>
+  <ol>
+    <li><b>It never quite arrives.</b> To hold up a weight, the spring has to stretch. At rest, the droop is load ÷ kp. In the reading pose the simulator's shoulder is asked for 0° and settles at 2.44°. Check it: 0.85 ÷ 20 = 0.0425 rad = 2.44°.</li>
+    <li><b>There's a best damping.</b> Too little and it bounces; too much and it crawls. The border is <dfn>critical damping</dfn>, where kd = 2·√(kp × I). I is the <dfn>moment of inertia</dfn>, or how hard the arm is to spin up.</li>
+    <li><b>The force limit spoils the maths.</b> With kp = 20, an error of just 3° already asks for the full 1.03 N·m. Beyond that the motor can't push harder, so big jumps behave differently from small ones.</li>
+  </ol>
+  <p>That's why Lumo never jumps to a new angle. Every 2 ms, the program moves the target by at most the speed limit:</p>
+  <pre>gap = self.goal[n] - self.now[n]
+self.now[n] += min(max(gap, -speed * dt), speed * dt)</pre>
+  <p>Tick the ramp box in the demo to see what that does. (The real servos have their own controller inside, so their numbers will need tuning again on the real lamp.)</p>
+</section>
+
+<section id="c6" data-name="Bits on the wire">
+  <h2>Bits on the wire</h2>
+  <p>Seven motors share one data wire, called a <dfn>bus</dfn>. Every message reaches every motor, so each message carries an ID. This is the packet that tells a motor to move. Every box is one <dfn>byte</dfn>: 8 bits, a number from 0 to 255, usually written in <dfn>hexadecimal</dfn> (base 16, so 255 is FF).</p>
+  <div class="demo" id="d6"></div>
+  <ul>
+    <li><b>Position.</b> The sensor splits a turn into 4,096 steps (2¹², so it's a 12-bit sensor). One step is 360 ÷ 4096 ≈ 0.088°. That doesn't fit in one byte, so it is sent as two, low byte first.</li>
+    <li><b>Checksum.</b> Add up every byte after the two FFs, flip all the bits, and keep the lowest 8. The motor does the same sum. If the answers differ, the message was damaged and the motor ignores it.</li>
+  </ul>
+  <p>At 1 million bits per second, with 10 bits on the wire per byte, one 9-byte packet takes 90 µs. All seven take 0.63 ms, a tiny part of the brain's 50 ms.</p>
+  <p class="note">Lumo's code has no motor driver yet, because there's no lamp to drive. This packet follows the published protocol for this family of motors. Assigning IDs 1 to 7 in this order is our own choice.</p>
+</section>
+
+<section id="c7" data-name="Vision and steering">
+  <h2>Vision and steering</h2>
+  <p>Lumo's camera gives a 160 × 120 grid of pixels, 20 times a second. This is the whole ball finder:</p>
+  <pre>ys, xs = np.nonzero((g > 70) & (g > 1.6 * r) & (g > 1.6 * b))
+if len(xs) < 6:
+    return None
+h, w = g.shape
+return (xs.mean() - w / 2) / h * FOV, (ys.mean() - h / 2) / h * FOV</pre>
+  <p>Line by line: keep pixels that are bright and much greener than they are red or blue; give up if there are fewer than 6; average their positions to get the <dfn>centroid</dfn>; turn pixels into degrees. FOV is the camera's <dfn>field of view</dfn>, 60° from top to bottom.</p>
+  <p>Comparing colors by <em>ratio</em> is the clever part. In shadow, red, green and blue all shrink together, so the ratio stays the same.</p>
+  <h3>Closing the loop</h3>
+  <p>Each look nudges the target angle by a fraction of the error:</p>
+  <pre>self.yaw = min(max(self.yaw - 4 * dt * spot[0], -85), 85)</pre>
+  <p>With <code>dt</code> = 0.05 s, that's 4 × 0.05 = 0.2 of the error per look. The 4 is the <dfn>gain</dfn>. In a perfect world the error after n looks would be error × 0.8ⁿ. Why not use a bigger gain and get there faster? Try it.</p>
+  <div class="demo two" id="d7"></div>
+  <p>Two things make a high gain dangerous:</p>
+  <ul>
+    <li><b>Delay.</b> The motor takes time to catch up, so the camera reports old news and the brain keeps correcting an error that is already being fixed.</li>
+    <li><b>Geometry.</b> The camera sits about 19 cm in front of the axis it turns around, nearer to the ball. A ball 20° away from the axis looks 40° away to the camera. So the real gain is about twice what the code says.</li>
+  </ul>
+  <p>We ran the full simulator too. With gain 4 it peaks at 20.2° for a ball at 20°. With 8 it swings out to 33°, and with 16 it never settles. This page's simpler model shows the same pattern with slightly different numbers.</p>
+</section>
+
+<section id="c8" data-name="Balance">
+  <h2>Balance</h2>
+  <p>Push the head forward and Lumo wants to rotate about the front edge of its base. Two torques fight over that edge. Your push tips it forward; the lamp's weight, acting at its <dfn>center of mass</dfn>, holds it down. At the tipping point they're equal:</p>
+  <div class="eq">push × height = mass × 9.81 × (edge − center of mass)
+push = mass × 9.81 × (edge − center of mass) / height</div>
+  <p>Extra weight in the base helps twice: it makes the mass bigger, and it pulls the center of mass back from the edge.</p>
+  <div class="demo two" id="d8"></div>
+  <h3>Formula against simulator</h3>
+  <p>A model is only worth trusting once you've checked it. We measured the tipping force of 12 different bases in the simulator with <code>tip.py</code> and compared them with this formula. Perfect agreement would put every dot on the line.</p>
+  <div class="demo" id="d8b"></div>
+  <p>The formula is good for light bases and reads up to about 2 N low for heavy, wide ones. It treats the lamp as one stiff block and finds the moment the edge starts to lift. The simulator raises the push steadily and waits for an 8° lean, while the arm gives a little. Knowing how your model is wrong is as useful as knowing it's nearly right.</p>
+  <p class="note">The chosen design tips at about 9 N in the simulator. That's a firm tug, so it can still be pulled over. It hasn't been tested as a toy.</p>
+</section>
+
+<section id="c9" data-name="Streams of sound">
+  <h2>Streams of sound</h2>
+  <p>A microphone measures air pressure 16,000 times a second. Lumo cuts that stream into <dfn>chunks</dfn> of 512 samples, or 32 ms each. A small neural network gives each chunk a number from 0 to 1: how likely is it that this is speech?</p>
+  <p>Now you have to decide where a sentence starts and ends. A single threshold flickers on and off, so Lumo uses two. It takes 0.5 to <em>start</em> and only 0.35 to <em>keep going</em>. That's called <dfn>hysteresis</dfn>, and your home thermostat uses it too. A phrase ends after more than 20 quiet chunks in a row.</p>
+  <div class="demo" id="d9"></div>
+  <p>It's a trade-off with no perfect answer. Wait longer and you never cut anyone off, but every reply starts later.</p>
+  <h3>A race you can lose</h3>
+  <p>Listening and thinking run at the same time, so things can happen in an awkward order. You ask for a dance. While the AI is thinking, you change your mind and say "Stop!" Lumo folds up. Then the AI finishes, and its answer is... dance.</p>
+  <div class="demo two" id="d9b"></div>
+  <p>That's a <dfn>race condition</dfn>: the result depends on who finishes first. Lumo's fix is a shared counter. Every stop adds one. Every action carries the counter value from when it was asked for, and old numbers are thrown away:</p>
+  <pre>elif kind == "do" and rest[1] == turn.value:  # anything older was cancelled by a stop
+    self.do(rest[0])</pre>
+</section>
+
+<section id="c10" data-name="An AI you don't trust">
+  <h2>An AI you don't trust</h2>
+  <p>The AI is a <dfn>language model</dfn>, a neural network that predicts the next piece of text over and over. It's good at understanding "it's too dark to read". It can also be confidently wrong, and someone could talk it into saying strange things. So Lumo treats its output like a message from a stranger: <b>check it, then use it</b>.</p>
+  <p>The AI is asked to reply in JSON, a simple text format for data. Then <code>parse()</code> decides what gets through:</p>
+  <pre>m = re.search(r"\{.*\}", text, re.S)
+try:
+    d = json.loads(m[0])
+    say, act = d.get("say"), d.get("action")
+except (TypeError, ValueError, AttributeError):
+    say, act = re.sub(...).strip(), "none"
+return ..., act if isinstance(act, str) and act in ACTIONS else "none"</pre>
+  <p>The last line is an <dfn>allowlist</dfn>. It doesn't try to list every bad answer, which would never end. It lists the five good ones, and everything else becomes <code>none</code>. Be the AI, and try to break it:</p>
+  <div class="demo two" id="d10"></div>
+  <h3>Before the AI: the gatekeeper</h3>
+  <p>Each phrase first goes through a small set of rules, with no AI at all. They decide between three outcomes: stop at once, ask the AI, or ignore it. The patterns are <dfn>regular expressions</dfn>, a mini-language for matching text. <b>There's a real bug in here.</b> Can you find a polite way to say stop that doesn't stop Lumo?</p>
+  <div class="demo two" id="d10b"></div>
+  <details><summary>Show the bug</summary>
+    <p>Type "Lumo, please stop". The rule <code>^\W*(\w+\W+)?stop\b</code> allows at most <em>one</em> word before "stop", and this has two. When Lumo is quiet, the sentence goes to the AI, which may or may not understand. When Lumo is busy, it's ignored completely. You'll fix it in the last chapter.</p></details>
+  <h3>What if it fails?</h3>
+  <p>Engineers list the failures before they happen, and check that something catches each one:</p>
+  <table>
+    <thead><tr><th>Failure</th><th>What catches it</th></tr></thead>
+    <tbody>
+      <tr><td>The AI invents an action</td><td>the allowlist turns it into <code>none</code></td></tr>
+      <tr><td>The AI is slow or frozen</td><td>it runs in its own process; the brain carries on</td></tr>
+      <tr><td>An old answer arrives after a stop</td><td>the turn counter throws it away</td></tr>
+      <tr><td>A program asks for a crazy angle</td><td><code>move()</code> clamps it to the joint's limits</td></tr>
+      <tr><td>Something blocks the arm</td><td>the torque limit: the motor pushes no harder</td></tr>
+      <tr><td>Power is cut while the arm is up</td><td>joint limits stop it above the desk (checked in the simulator)</td></tr>
+      <tr><td>All the software is wrong</td><td>the 12 V switch, which needs no software</td></tr>
+    </tbody>
+  </table>
+  <p>Notice that the last line of defence is the simplest. And notice what's missing: nothing here stops a hard pull from tipping the lamp. This list makes Lumo safer. It doesn't make it a certified toy.</p>
+</section>
+
+<section id="c11" data-name="Experiments">
+  <h2>Experiments</h2>
+  <p>Time to change the real code. Work like a scientist: write down your prediction, change <em>one</em> thing, measure, compare.</p>
+  <h3>Set up</h3>
+  <p>You need a Mac with Python 3, and the <code>lamp-robot</code> folder. In Terminal, go into the folder and run this once:</p>
+  <pre>python3 -m venv .venv && .venv/bin/pip install -r requirements.txt</pre>
+  <p>Work in a copy, so you can always start again:</p>
+  <pre>mkdir ../my-lamp && cp *.py ../my-lamp && ln -s "$PWD/.venv" ../my-lamp/.venv && cd ../my-lamp</pre>
+  <p>Open the live window with <code>.venv/bin/mjpython run.py</code>. The arrow keys move the ball and <kbd>1</kbd> to <kbd>7</kbd> change modes. To undo any experiment, delete <code>my-lamp</code> and copy again.</p>
+
+  <h3>1. Measure the steering</h3>
+  <p>A window is nice, but data is better. Save this new file as <code>log.py</code>. It runs three simulated seconds without a window and writes a spreadsheet file:</p>
+  <pre>import csv
+
+from brain import Brain
+from lamp import SimLamp
+
+lamp = SimLamp()
+brain = Brain(lamp)
+lamp.d.mocap_pos[0] = (.12, -.33, .15)  # where the ball is, in metres
+with open("log.csv", "w", newline="") as f:
+    out = csv.writer(f)
+    out.writerow(["time", "yaw", "asked"])
+    for i in range(1500):
+        if i % 25 == 0:
+            brain.tick(lamp.d.time)
+            out.writerow([round(lamp.d.time, 3), round(lamp.angles()["yaw"], 2), round(brain.yaw, 2)])
+        lamp.step()</pre>
+  <p>Run <code>.venv/bin/python log.py</code>, open <code>log.csv</code> in Numbers or Excel, and plot yaw against time. Then change both <code>4 * dt</code> in <code>brain.py</code> to <code>8 * dt</code> and run it again.</p>
+  <details><summary>What you should see</summary>
+    <p>With 4, nothing happens for 0.2 s while the lamp unfolds. Then yaw climbs, peaks a little above 21° and settles at 20.2° by about 0.5 s. The "asked" column runs ahead of "yaw": that's the delay from chapter 7. With 8 it swings well past 20° before it comes back.</p></details>
+
+  <h3>2. Stiffen the arm</h3>
+  <p>In <code>lamp.py</code>, find <code>kp="20"</code> and change it to <code>kp="60"</code>. Predict the shoulder's droop in the reading pose first, using droop = load ÷ kp. Then measure it by running <code>.venv/bin/python</code> and typing:</p>
+  <pre>from lamp import SimLamp
+lamp = SimLamp()
+lamp.move(shoulder=0, elbow=75, nod=-20)
+for _ in range(1500): lamp.step()
+
+print(lamp.angles()["shoulder"])</pre>
+  <details><summary>What you should see</summary>
+    <p>The droop falls from about 2.4° to about 0.8°, a third, as predicted. So why not use kp = 1000? On a real motor, a very stiff loop magnifies sensor noise and loose gears, and it starts to buzz or shake.</p></details>
+
+  <h3>3. Teach Lumo to nod</h3>
+  <p>Now add a behavior. In <code>brain.py</code>, add <code>"yes"</code> to the end of <code>MODES</code>. Then, just above the line <code>spot = find_ball(self.lamp.see())</code>, add:</p>
+  <pre>        if self.mode == "yes":
+            self.lamp.move(**pose(20 + 15 * sin(tau * 1.5 * age)))
+            if age > 2:
+                self.do("follow")
+            return</pre>
+  <p>In <code>run.py</code>, add <code>"Y": "yes"</code> to the <code>MODES</code> dictionary. Start the window and press <kbd>Y</kbd>.</p>
+  <details><summary>What you should see</summary>
+    <p>Lumo nods three times in two seconds (1.5 nods a second), then goes back to the ball. <code>tau</code> is 2π, one full turn. The sine wave moves the look-down angle between 5° and 35°, and <code>pose()</code> shares it between three joints. How would you make it shake its head for "no"?</p></details>
+
+  <h3>4. Fix the real bug</h3>
+  <p>Good engineers write the test first. In <code>test_voice.py</code>, find the list with <code>"Lumo, go to sleep"</code> and add <code>"Lumo, please stop"</code> to it. Run only the voice tests:</p>
+  <pre>.venv/bin/python -m pytest -q test_voice.py</pre>
+  <p>Two tests fail: one for a quiet Lumo and one for a busy Lumo. Now find <code>HALT</code> in <code>voice.py</code> and make them pass.</p>
+  <details><summary>Show one fix</summary>
+    <pre>^\W*(\w+\W+){0,2}stop\b</pre>
+    <p><code>?</code> means "zero or one". <code>{0,2}</code> means "zero to two". All the tests pass. But every fix has a cost: say "I will stop" while Lumo is talking, and now it goes to sleep. And "Lumo, can you please stop" still doesn't work. Which mistake is worse for a robot: stopping when it shouldn't, or not stopping when it should?</p></details>
+  <p>If the bug has already been fixed in your copy, the tests will pass straight away. Then hunt for the next sentence that slips through.</p>
+
+  <h3>Where to go next</h3>
+  <ul>
+    <li>Make the ball finder reject green T-shirts by checking for roundness. A circle fills π/4, about 79%, of the box around it.</li>
+    <li>Cancel the droop: work out the torque from chapter 4 and add torque ÷ kp to each target. That's called <dfn>feedforward</dfn>.</li>
+    <li>Use chapter 3 to make the head travel along a straight line.</li>
+  </ul>
+</section>
+
+<div class="pager"></div>
+<footer><p>For about age 15 and up. New to robots? Start with <a href="index.html">How Lumo works</a>. Lumo is a design and a simulation; the real lamp hasn't been built or safety-checked. This page works offline and doesn't save or send anything about you.</p></footer>
+</main>
+</div>
+<script>
+const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+// Same limits, speeds and parked pose as lamp.py: [min, max, deg/s, parked]
+const JOINTS = {
+  yaw: [-90, 90, 200, 0], shoulder: [-30, 5, 100, 5], elbow: [30, 85, 100, 85], nod: [-80, -15, 200, -15],
+  tilt: [-35, 35, 160, 0], ear_r: [-40, 40, 260, 0], ear_l: [-40, 40, 260, 0],
+};
+const NAMES = Object.keys(JOINTS);
+const PLAIN = {
+  yaw: ["Turn", "the whole arm, left and right"], shoulder: ["Shoulder", "the lower arm, back and forward"],
+  elbow: ["Elbow", "the upper arm, up and down"], nod: ["Nod", "the head, up and down"],
+  tilt: ["Tilt", "the head, side to side, like a puzzled dog"], ear_r: ["Right ear", "one ear"], ear_l: ["Left ear", "the other ear"],
+};
+const PARKED = Object.fromEntries(NAMES.map(n => [n, JOINTS[n][3]]));
+const READ = { yaw: 0, shoulder: 0, elbow: 75, nod: -20, tilt: 0, ear_r: 20, ear_l: -20 };
+function pose(pitch) {
+  const k = clamp((pitch - 10) / 50, 0, 1), sh = -22 + 17 * k, el = 60 + 25 * k;
+  return { shoulder: sh, elbow: el, nod: pitch - sh - el };
+}
+const UP = { ...PARKED, ...pose(5) };
+
+/* ---- Drawing Lumo: the simulator's shapes in millimetres, each drawn as a flat outline, far to near ---- */
+const mul = (A, B) => A.map(r => [0, 1, 2].map(j => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]));
+const app = (R, p) => R.map(r => r[0] * p[0] + r[1] * p[1] + r[2] * p[2]);
+const rx = d => { const c = Math.cos(d * Math.PI / 180), s = Math.sin(d * Math.PI / 180); return [[1, 0, 0], [0, c, -s], [0, s, c]]; };
+const rz = d => { const c = Math.cos(d * Math.PI / 180), s = Math.sin(d * Math.PI / 180); return [[c, -s, 0], [s, c, 0], [0, 0, 1]]; };
+const I = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+const at = ([R, t], pos, Q = I) => [mul(R, Q), app(R, pos).map((v, i) => v + t[i])];
+const ring = (r, z, r2 = r, y = 0) => Array.from({ length: 40 }, (_, i) => [r * Math.cos(i * Math.PI / 20), y + r2 * Math.sin(i * Math.PI / 20), z]);
+const turned = prof => prof.flatMap(([r, z]) => ring(r, z));
+const box = (x, y, z, cx, cy, cz) => [-1, 1].flatMap(a => [-1, 1].flatMap(b => [-1, 1].map(c => [cx + a * x, cy + b * y, cz + c * z])));
+const discX = (r, x, z) => ring(r, 0).map(([a, b]) => [x, a, z + b]);
+
+function hull(pts) {
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = ps => { const h = []; for (const p of ps) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (p[1] - h.at(-2)[1]) <= (h.at(-1)[1] - h.at(-2)[1]) * (p[0] - h.at(-2)[0])) h.pop(); h.push(p); } return h.slice(0, -1); };
+  return half(pts).concat(half(pts.toReversed()));
+}
+
+class Lamp {
+  constructor(host, { view = "-230 -425 460 485", az = 38, tall = 14, start = UP } = {}) {
+    Object.assign(this, { az, tall, now: { ...start }, goal: { ...start }, lit: false, ball: null, hi: null, foot: 112, plate: 0, falling: null });
+    host.innerHTML = `<svg viewBox="${view}" role="img" aria-label="Drawing of Lumo, the desk lamp robot"><g></g></svg>`;
+    this.svg = $("svg", host); this.g = $("g", host);
+    this.draw();
+  }
+  parts() {
+    const a = this.now, f = this.foot, base = [I, [0, 0, 0]];
+    const turret = at(base, [0, 0, 0], rz(a.yaw)), low = at(turret, [0, 0, 117], rx(a.shoulder)), up = at(low, [0, 0, 105], rx(a.elbow));
+    const neck = at(up, [0, 0, 105], rx(a.nod)), head = at(neck, [0, -17.5, 39], mul(rx(90), rz(a.tilt)));
+    const ear = (x, Q, ang) => at(at(head, [x, 10, 30], Q), [0, 0, 0], rz(ang));
+    const er = ear(38, [[0, 0, 1], [0, 1, 0], [-1, 0, 0]], a.ear_r), eL = ear(-38, [[0, 0, -1], [0, 1, 0], [1, 0, 0]], a.ear_l);
+    const w = f - 12, P = [
+      ["dark", base, turned([[f + 6, 0], [f + 6, 4]])], ["cream", base, turned([[f + 10, 4], [f + 10, 8]])],
+      ["cream", base, turned([[w, 8], [w, 44]])], ["cream", base, turned([[w, 44], [w * .95, 66], [w * .82, 78]])],
+      ["coral", turret, turned([[43, 79], [43, 87]]), "yaw"], ["coral", turret, box(16.5, 24, 25, 0, 0, 104), "yaw"],
+      ...[-1, 1].map(s => ["cream", low, [18, 27].flatMap(x => [...discX(21, s * x, 0), ...discX(21, s * x, 105)]), "shoulder"]),
+      ["cream", up, box(17.2, 15, 65, 0, 0, 52.5), "elbow"], ["coral", neck, box(23.5, 17, 38, 0, 0, 35), "nod"],
+      ["cream", head, turned([[25.5, 5], [44.6, 16], [51, 30], [53, 41], [60.5, 68]]), "tilt"],
+      [this.lit ? "on" : "off", head, ring(54.5, 70)], ["coral", head, ring(29, 73)], ["dark", head, ring(11, 74.5)],
+      ...[[er, "ear_r"], [eL, "ear_l"]].flatMap(([T, n]) => [["coral", T, turned([[12, 0], [12, 24]]), n], ["coral", T, [...ring(17, 24, 38, 28), ...ring(17, 30, 38, 28)], n]]),
+    ];
+    if (this.plate) P.splice(4, 0, ["dark", base, turned([[w - 16, 12], [w - 16, 12 + this.plate]])]);
+    if (this.lit) P.push(["beam", head, turned([[54, 76], [105, 190]])]);
+    return P;
+  }
+  project(p) {
+    const A = this.az * Math.PI / 180, E = this.tall * Math.PI / 180, s = Math.sin, c = Math.cos;
+    return [p[0] * c(A) + p[1] * s(A), -(-p[0] * s(A) * s(E) + p[1] * c(A) * s(E) + p[2] * c(E)), p[0] * s(A) * c(E) - p[1] * c(A) * c(E) + p[2] * s(E)];
+  }
+  draw() {
+    const shapes = this.parts().map(([cls, T, pts, joint], i) => {
+      const q = pts.map(p => this.project(app(T[0], p).map((v, k) => v + T[1][k])));
+      const depth = i < 4 + !!this.plate ? -1000 + i : q.reduce((s, p) => s + p[2], 0) / q.length;
+      return [depth, `<path class="part ${cls}${joint && joint === this.hi ? " hi" : ""}" d="M${hull(q).map(p => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L")}Z"/>`];
+    });
+    if (this.ball) { const p = this.project(this.ball); shapes.push([p[2], `<circle class="part ball" cx="${p[0]}" cy="${p[1]}" r="25"/>`]); }
+    this.g.innerHTML = shapes.sort((a, b) => a[0] - b[0]).map(s => s[1]).join("");
+  }
+  move(deg) {
+    for (const n in deg) this.goal[n] = clamp(deg[n], JOINTS[n][0], JOINTS[n][1]);
+    this.falling = null; this.run();
+  }
+  fall() { this.falling = { from: { ...this.now }, t: 0 }; this.run(); }
+  run() { if (!this.busy) { this.busy = true; this.last = performance.now(); requestAnimationFrame(t => this.frame(t)); } }
+  frame(t) {
+    const dt = calm ? 9 : clamp((t - this.last) / 1000, 0, .05); this.last = t;
+    let moving = false;
+    if (this.falling) {
+      const f = this.falling, k = Math.min((f.t += dt) / .32, 1) ** 2;
+      for (const n of ["shoulder", "elbow", "nod"]) this.goal[n] = this.now[n] = f.from[n] + (PARKED[n] - f.from[n]) * k;
+      if (k < 1) moving = true; else this.falling = null;
+    } else {
+      for (const n of NAMES) {
+        const gap = this.goal[n] - this.now[n], s = JOINTS[n][2] * dt;
+        this.now[n] += clamp(gap, -s, s);
+        if (Math.abs(gap) > .01) moving = true;
+      }
+    }
+    this.draw();
+    if (moving) requestAnimationFrame(u => this.frame(u)); else this.busy = false;
+  }
+}
+
+/* ---- Small helpers for controls ---- */
+function slider(label, min, max, value, unit, on, step = 1) {
+  const id = "s" + $$("input").length + Math.random().toString(36).slice(2, 6);
+  const out = el("output"), inp = el("input", { type: "range", id, min, max, step, value });
+  const show = () => { out.textContent = typeof unit === "function" ? unit(+inp.value) : inp.value.replace("-", "−") + unit; inp.setAttribute("aria-valuetext", out.textContent); };
+  inp.oninput = () => { show(); on(+inp.value); };
+  show();
+  const row = el("div", { className: "row" }, el("label", { htmlFor: id, textContent: label }), out, inp);
+  row.set = v => { inp.value = v; show(); };
+  return row;
+}
+const button = (text, on, main) => el("button", { type: "button", textContent: text, className: main ? "main" : "", onclick: on });
+const btns = (...b) => el("div", { className: "btns" }, ...b);
+const status = text => { const p = el("p", { className: "say", textContent: text }); p.setAttribute("aria-live", "polite"); return p; };
+function check(label, on, checked = false) {
+  const i = el("input", { type: "checkbox", checked, onchange: () => on(i.checked) });
+  return el("label", { className: "check" }, i, label);
+}
+function demo(id, title, ...kids) {
+  const scene = el("div", { className: "scene" }), side = el("div", { className: "side" }, el("h3", { textContent: title }), ...kids);
+  $(id).append(scene, side);
+  return scene;
+}
+const minus = v => String(Math.round(v)).replace("-", "−");
+const deg = v => `${Math.round(Math.abs(v))}°`;
+function pick(buttons, chosen) { buttons.forEach(b => b.setAttribute("aria-pressed", b === chosen)); }
+function loopList(items) {
+  const ol = el("ol", { className: "loop" }), say = items.map(([t, d]) => { const s = el("span", { textContent: d }); ol.append(el("li", {}, el("b", { textContent: t }), s)); return s; });
+  return { ol, set: (i, text, cls = "now") => { ol.children[i].className = cls; say[i].textContent = text; } };
+}
+
+/* ---- Charts and problems ---- */
+const minusF = (v, d = 1) => v.toFixed(d).replace("-", "−");
+const ticks = (a, b, n = 5) => { const raw = (b - a) / n, p = 10 ** Math.floor(Math.log10(raw)), s = [1, 2, 5, 10].find(k => k * p >= raw) * p, o = []; for (let v = Math.ceil(a / s) * s; v <= b + 1e-9; v += s) o.push(+v.toFixed(6)); return o; };
+// series: {name, cls: "s1" | "s2" | "ref", pts: [[x, y]...], dots}
+function plot(host, { x, y, xl, yl, series, label, bands = [], tip }) {
+  const W = 480, H = 270, L = 46, R = 12, T = 26, B = 40;
+  const X = v => L + (v - x[0]) / (x[1] - x[0]) * (W - L - R), Y = v => H - B - (clamp(v, y[0], y[1]) - y[0]) / (y[1] - y[0]) * (H - T - B);
+  const shown = series.filter(s => !s.dots), fmt = v => String(+v.toFixed(2)).replace("-", "−");
+  host.innerHTML = `<div class="legend">${series.map(s => `<span><i class="${s.cls}${s.dots ? " round" : ""}"></i>${s.name}</span>`).join("")}</div>
+    <svg class="plot" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">
+    ${bands.map(b => `<rect class="band" x="${X(b[0])}" y="${T}" width="${X(b[1]) - X(b[0])}" height="${H - T - B}"/>`).join("")}
+    ${ticks(...y).map(v => `<path class="grid" d="M${L} ${Y(v)}H${W - R}"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join("")}
+    ${ticks(...x, 6).map(v => `<text x="${X(v)}" y="${H - B + 17}" text-anchor="middle">${fmt(v)}</text>`).join("")}
+    <text x="${L - 38}" y="14">${yl}</text><text x="${W - R}" y="${H - 5}" text-anchor="end">${xl}</text>
+    ${series.map(s => s.dots ? s.pts.map(p => `<circle class="dot ${s.cls}" cx="${X(p[0])}" cy="${Y(p[1])}" r="6"/>`).join("") : `<path class="line ${s.cls}" d="M${s.pts.map(p => X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("L")}"/>`).join("")}
+    <path class="cross" d=""/></svg><p class="read">${tip || "Move over the chart to read values."}</p>`;
+  const svg = $("svg", host), read = $(".read", host), rest = read.textContent;
+  svg.onpointermove = e => {
+    const b = svg.getBoundingClientRect(), vx = x[0] + ((e.clientX - b.left) / b.width * W - L) / (W - L - R) * (x[1] - x[0]);
+    if (vx < x[0] || vx > x[1]) return;
+    const near = pts => pts.reduce((a, p) => Math.abs(p[0] - vx) < Math.abs(a[0] - vx) ? p : a);
+    const dots = series.find(s => s.dots);
+    if (dots) {
+      const vy = y[0] + (H - B - (e.clientY - b.top) / b.height * H) / (H - T - B) * (y[1] - y[0]);
+      const p = dots.pts.reduce((a, q) => Math.hypot(q[0] - vx, q[1] - vy) < Math.hypot(a[0] - vx, a[1] - vy) ? q : a); read.textContent = p[2]; return;
+    }
+    $(".cross", svg).setAttribute("d", `M${X(vx)} ${T}V${H - B}`);
+    read.textContent = `${xl.split(" (")[0]} ${fmt(vx)}: ` + shown.map(s => `${s.name} ${fmt(near(s.pts)[1])}`).join(", ");
+  };
+  svg.onpointerleave = () => { $(".cross", svg).setAttribute("d", ""); read.textContent = rest; };
+}
+function wide(id, title, ...kids) { const s = el("div", { className: "side" }, el("h3", { textContent: title }), ...kids); $(id).append(s); return s; }
+const numbers = () => { const d = el("div", { className: "eq live" }); d.setAttribute("aria-live", "off"); return d; };
+const sideView = (host, opts = {}) => {
+  const lamp = new Lamp(host, { view: "-150 -430 440 475", az: -90, tall: 0, ...opts });
+  const over = document.createElementNS("http://www.w3.org/2000/svg", "g"); lamp.svg.append(over); lamp.over = over; return lamp;
+};
+const sin = a => Math.sin(a * Math.PI / 180), cos = a => Math.cos(a * Math.PI / 180), RAD = Math.PI / 180;
+
+/* ---- 1. Processes ---- */
+{
+  let think = 2.5, split = false;
+  const chart = el("div"), say = status("");
+  const show = () => {
+    const T = 6, at = .8, end = Math.min(T, at + think), ticksAt = [];
+    for (let i = 0; i <= T / .05; i++) { const t = i * .05; if (split || t <= at || t >= at + think) ticksAt.push(t); }
+    const X = t => 8 + t / T * 464;
+    chart.innerHTML = `<svg class="plot" viewBox="0 0 480 170" role="img" aria-label="Timeline of brain looks and AI thinking over six seconds">
+      <text x="8" y="18">Brain: one mark per look</text>${ticksAt.map(t => `<path d="M${X(t)} 28v34" class="line s1 thin"/>`).join("")}
+      <text x="8" y="92">AI</text><rect x="${X(at)}" y="100" width="${X(end) - X(at)}" height="26" rx="4" class="fill2"/>
+      ${[0, 1, 2, 3, 4, 5, 6].map(t => `<text x="${X(t)}" y="158" text-anchor="${t ? t === 6 ? "end" : "middle" : "start"}">${t}${t === 6 ? " s" : ""}</text>`).join("")}</svg>`;
+    say.textContent = split ? "Separate processes. The longest gap between looks stays at 50 ms, however long the AI takes." : `One shared loop. The lamp is blind for ${think.toFixed(1)} s, so it misses ${Math.round(think / .05)} looks. A ball moving at 30 cm a second would be ${Math.round(think * 30)} cm away by then.`;
+  };
+  const scene = demo("#d1", "Freeze the brain", slider("AI thinking time", .5, 13, think, v => v.toFixed(1) + " s", v => { think = v; show(); }, .5), check("Run the AI in its own process", v => { split = v; show(); }), say);
+  scene.classList.add("plain"); scene.append(chart); show();
+}
+
+/* ---- 2. Forward kinematics ---- */
+const reach = (s, e, n) => { const a = s + e, b = a + n, wx = 105 * sin(s) + 105 * sin(a), wz = 117 + 105 * cos(s) + 105 * cos(a); return { a, b, ex: 105 * sin(s), ez: 117 + 105 * cos(s), wx, wz, cx: wx + 39 * sin(b) + 93.5 * cos(b), cz: wz + 39 * cos(b) - 93.5 * sin(b) }; };
+{
+  const q = { shoulder: -21, elbow: 62, nod: -32 }, out = numbers();
+  const show = () => {
+    const { shoulder: s, elbow: e, nod: n } = q, p = reach(s, e, n), m = v => minusF(v, 0);
+    Object.assign(lamp.now, q); Object.assign(lamp.goal, q); lamp.draw();
+    lamp.over.innerHTML = `<path class="bone" d="M0 0V-117L${p.ex} ${-p.ez}L${p.wx} ${-p.wz}L${p.wx + 39 * sin(p.b)} ${-(p.wz + 39 * cos(p.b))}L${p.cx} ${-p.cz}"/>` +
+      [[0, 117], [p.ex, p.ez], [p.wx, p.wz], [p.cx, p.cz]].map(([x, z]) => `<circle class="knob" cx="${x}" cy="${-z}" r="6"/>`).join("") + `<path class="drop" d="M${p.cx} ${-p.cz}V0M0 0H${p.cx}"/>`;
+    out.textContent = `α₁ = ${m(s)}°   α₂ = ${m(p.a)}°   α₃ = ${m(p.b)}°\n\nneck forward = 105·sin(${m(s)}°) + 105·sin(${m(p.a)}°)\n             = ${minusF(105 * sin(s))} + ${minusF(105 * sin(p.a))} = ${minusF(p.wx)} mm\nneck height  = 117 + ${minusF(105 * cos(s))} + ${minusF(105 * cos(p.a))} = ${minusF(p.wz)} mm\n\ncamera       = ${minusF(p.cx)} forward, ${minusF(p.cz)} up`;
+  };
+  const mk = (n, t) => slider(t, JOINTS[n][0], JOINTS[n][1], q[n], "°", v => { q[n] = v; show(); });
+  const scene = demo("#d2", "Angles in, position out", mk("shoulder", "Shoulder"), mk("elbow", "Elbow"), mk("nod", "Nod"), out);
+  const lamp = sideView(scene); show();
+}
+
+/* ---- 3. Inverse kinematics ---- */
+{
+  let fx = 45, fz = 285; const out = numbers(), say = status(""), A = 105;
+  const solve = (x, z) => {
+    const h = z - 117, d = Math.hypot(x, h); if (d > 2 * A || d < 1) return { d };
+    const e = Math.acos((d * d - 2 * A * A) / (2 * A * A)) / RAD, s = Math.atan2(x, h) / RAD - e / 2;
+    return { d, e, s, ok: s >= -30 && s <= 5 && e >= 30 && e <= 85, wide: e > 85 || e < 30 ? "elbow" : "shoulder" };
+  };
+  const edge = []; for (let s = -30; s <= 5; s += 1) edge.push([s, 30]); for (let e = 30; e <= 85; e += 2.5) edge.push([5, e]); for (let s = 5; s >= -30; s -= 1) edge.push([s, 85]); for (let e = 85; e >= 30; e -= 2.5) edge.push([-30, e]);
+  const zone = "M" + edge.map(([s, e]) => { const p = reach(s, e, 0); return `${p.wx.toFixed(1)} ${(-p.wz).toFixed(1)}`; }).join("L") + "Z";
+  const show = () => {
+    const r = solve(fx, fz); let g = `<path class="zone" d="${zone}"/><circle class="limit" cx="0" cy="-117" r="210"/>`;
+    if (r.e !== undefined) {
+      const p = reach(r.s, r.e, 0), q = reach(r.s + r.e, -r.e, 0);
+      if (r.ok) { const n = clamp(5 - r.s - r.e, -80, -15), t = { shoulder: r.s, elbow: r.e, nod: n }; Object.assign(lamp.now, t); Object.assign(lamp.goal, t); }
+      g += `<path class="bone ghost" d="M0 -117L${q.ex} ${-q.ez}L${q.wx} ${-q.wz}"/><path class="bone" d="M0 -117L${p.ex} ${-p.ez}L${p.wx} ${-p.wz}"/><circle class="knob" cx="${p.ex}" cy="${-p.ez}" r="6"/>`;
+      out.textContent = `d = √(${fx}² + ${fz - 117}²) = ${r.d.toFixed(1)} mm\nelbow    = ${minusF(r.e)}°\nshoulder = ${minusF(r.s)}°`.replaceAll("-", "−");
+      say.textContent = r.ok ? "Within the limits. The lamp moves there. The dotted arm is the other answer: elbow bent the other way, which Lumo's elbow can't do." : `The maths has an answer, but the ${r.wide} isn't allowed to go there, so the lamp stays where it was.`;
+    } else { out.textContent = `d = ${r.d.toFixed(1)} mm\nThe longest reach is 105 + 105 = 210 mm`; say.textContent = r.d < 1 ? "Exactly on the shoulder: every shoulder angle works, so there's no single answer." : "Too far. arccos of a number above 1 doesn't exist, and that's the maths telling you it can't be reached."; }
+    lamp.draw(); lamp.over.innerHTML = g + `<circle class="target" cx="${fx}" cy="${-fz}" r="11"/>`;
+  };
+  const sx = slider("Target forward", -150, 210, fx, " mm", v => { fx = v; show(); }), sz = slider("Target height", 40, 340, fz, " mm", v => { fz = v; show(); });
+  const scene = demo("#d3", "Drag the neck", el("p", { textContent: "Drag the round target in the picture, or use the sliders." }), sx, sz, out, say);
+  const lamp = sideView(scene, { start: { ...PARKED, shoulder: -20, elbow: 60, nod: -35 } });
+  const drag = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(lamp.svg.getScreenCTM().inverse()); fx = Math.round(clamp(p.x, -150, 210)); fz = Math.round(clamp(-p.y, 40, 340)); sx.set(fx); sz.set(fz); show(); };
+  lamp.svg.style.touchAction = "none"; lamp.svg.style.cursor = "grab";
+  lamp.svg.onpointerdown = e => { lamp.svg.setPointerCapture(e.pointerId); drag(e); }; lamp.svg.onpointermove = e => { if (lamp.svg.hasPointerCapture(e.pointerId)) drag(e); };
+  show();
+}
+
+/* ---- 4. Torque: masses in kg and centers in m, as in lamp.py ---- */
+function torques(s, e, n, extra = 0) {
+  const G = 9.81, a = s + e, b = a + n, arm = (up, out) => up * sin(b) + out * cos(b);
+  const nod = G * (.1 * arm(.035, 0) + .324 * arm(.039, .0621) + .036 * arm(.0577, .0475) + extra * arm(.039, .0935));
+  const m = .46 + extra, elbow = nod + G * sin(a) * (.18 * .0525 + m * .105);
+  return { shoulder: elbow + G * sin(s) * (.07 * .0525 + (.18 + m) * .105), elbow, nod };
+}
+{
+  const q = { shoulder: 0, elbow: 75, nod: -20 }, LIM = { shoulder: 1.03, elbow: 1.03, nod: .59 }; let extra = 0;
+  const bars = el("div"), say = status(""), rows = {};
+  const show = () => {
+    const t = torques(q.shoulder, q.elbow, q.nod, extra / 1000);
+    Object.assign(lamp.now, q); Object.assign(lamp.goal, q); lamp.draw();
+    const p = reach(q.shoulder, q.elbow, q.nod); if (extra) lamp.over.innerHTML = `<rect x="${p.cx - 16}" y="${-p.cz}" width="32" height="${14 + extra / 9}" rx="4" class="part dark"/>`; else lamp.over.innerHTML = "";
+    bars.innerHTML = Object.keys(LIM).map(n => { const f = Math.abs(t[n]) / LIM[n]; return `<div class="bar"><span>${PLAIN[n][0]}</span><b>${Math.abs(t[n]).toFixed(2)} of ${LIM[n]} N·m (${Math.round(f * 100)}%)${f > 1 ? " ⚠ too much" : ""}</b><i><u class="${f > 1 ? "over" : ""}" style="width:${Math.min(f, 1) * 100}%"></u></i></div>`; }).join("");
+    const bad = Object.keys(LIM).filter(n => Math.abs(t[n]) > LIM[n]);
+    say.textContent = bad.length ? `The ${bad.join(" and the ")} can't hold this. The arm would sag until it found a pose it could hold.` : "Every joint can hold this pose.";
+  };
+  for (const n in q) rows[n] = slider(PLAIN[n][0], JOINTS[n][0], JOINTS[n][1], q[n], "°", v => { q[n] = v; show(); });
+  const use = p => { for (const n in p) { q[n] = p[n]; rows[n].set(p[n]); } show(); };
+  const scene = demo("#d4", "Load the joints", ...Object.values(rows), slider("Extra weight on the head", 0, 400, 0, " g", v => { extra = v; show(); }, 10),
+    btns(button("Reading pose", () => use({ shoulder: 0, elbow: 75, nod: -20 })), button("Parked", () => use({ shoulder: 5, elbow: 85, nod: -15 })), button("Leaning back", () => use({ shoulder: -30, elbow: 45, nod: -20 }))), bars, say,
+    el("p", { textContent: "Parked is a special case: the shoulder and elbow rest on their end stops, so in the simulator their motors hardly work at all." }));
+  const lamp = sideView(scene); show();
+}
+
+/* ---- 5. PD control ---- */
+{
+  const c = { kp: 20, kd: .4, load: .3 }, I = .0406; let ramp = false;
+  const chart = el("div"), say = status(""), crit = el("p");
+  const show = () => {
+    let y = 0, v = 0, now = 0; const dt = .001, pts = [], goal = [];
+    for (let i = 0; i <= 1500; i++) {
+      if (i % 5 === 0) { pts.push([i * dt, y]); goal.push([i * dt, now]); }
+      now = ramp ? Math.min(20, now + 100 * dt) : 20;
+      const t = clamp(c.kp * (now - y) * RAD - c.kd * v * RAD, -1.03, 1.03);
+      v += (t + c.load) / I / RAD * dt; y += v * dt;
+    }
+    const peak = Math.max(...pts.map(p => p[1])), end = pts.at(-1)[1], late = pts.slice(-60).map(p => p[1]), still = Math.max(...late) - Math.min(...late) < .3;
+    plot(chart, { x: [0, 1.5], y: [0, 45], xl: "Time (s)", yl: "Angle (°)", label: "Joint angle over time after a 20 degree move", series: [{ name: "target", cls: "ref", pts: goal }, { name: "joint", cls: "s1", pts }] });
+    say.textContent = (still ? `Settles at ${end.toFixed(1)}°, so it droops by ${(end - 20).toFixed(1)}°. ` : "Still moving after 1.5 s. ") + `Highest point: ${peak.toFixed(1)}°.`;
+    crit.textContent = `Critical damping for this kp: 2·√(${c.kp} × ${I}) = ${(2 * Math.sqrt(c.kp * I)).toFixed(2)}`;
+  };
+  const scene = demo("#d5", "Tune the shoulder", slider("kp (stiffness)", 5, 80, 20, "", v => { c.kp = v; show(); }), slider("kd (damping)", 0, 4, .4, "", v => { c.kd = v; show(); }, .05),
+    slider("Load from gravity", 0, .8, .3, " N·m", v => { c.load = v; show(); }, .05), check("Ramp the target at 100° a second", v => { ramp = v; show(); }), crit, say);
+  scene.classList.add("plain"); scene.append(chart); show();
+}
+
+/* ---- 6. Packets ---- */
+{
+  let id = 4, angle = -30, sel = 6, bytes = [];
+  const WHAT = ["start", "start", "motor ID", "length", "write", "address", "position low", "position high", "checksum"];
+  const hex = b => b.toString(16).toUpperCase().padStart(2, "0"), sum = b => ~b.slice(2, 8).reduce((a, x) => a + x, 0) & 255;
+  const row = el("div", { className: "bytes" }), bits = el("div", { className: "bits" }), out = numbers(), say = status("");
+  const build = () => { const p = Math.round(2048 + angle * 4096 / 360); bytes = [255, 255, id, 5, 3, 0x2A, p & 255, p >> 8, 0]; bytes[8] = sum(bytes); show(); };
+  const show = () => {
+    row.replaceChildren(...bytes.map((b, i) => { const x = el("button", { type: "button", onclick: () => { sel = i; show(); $$("button", row)[i].focus(); } }, el("b", { textContent: hex(b) }), el("span", { textContent: WHAT[i] })); x.setAttribute("aria-pressed", i === sel); return x; }));
+    bits.replaceChildren(...[7, 6, 5, 4, 3, 2, 1, 0].map((k, i) => { const x = button(String(bytes[sel] >> k & 1), () => { bytes[sel] ^= 1 << k; show(); $$("button", bits)[i].focus(); }); x.setAttribute("aria-label", `Bit ${k}, value ${2 ** k}, now ${bytes[sel] >> k & 1}`); return x; }));
+    const pos = bytes[6] + 256 * bytes[7], want = sum(bytes), s = bytes.slice(2, 8).reduce((a, x) => a + x, 0);
+    out.textContent = `position = ${bytes[6]} + 256 × ${bytes[7]} = step ${pos}  →  ${minusF((pos - 2048) * 360 / 4096, 2)}°\nsum      = ${bytes.slice(2, 8).join(" + ")} = ${s}\nchecksum = 255 − (${s} mod 256) = ${want} = ${hex(want)}`;
+    const head = bytes[0] === 255 && bytes[1] === 255;
+    say.textContent = !head ? "The start bytes are wrong, so the motors don't even see a message." : bytes[8] === want ? `✓ Checksum matches. Motor ${bytes[2]} obeys.` : `✗ Checksum is ${hex(bytes[8])} but should be ${hex(want)}. The motor ignores the message.`;
+  };
+  wide("#d6", "Build a packet, then damage it", el("div", { className: "pair" }, slider("Motor ID", 1, 7, id, "", v => { id = v; build(); }), slider("Angle", -90, 90, angle, "°", v => { angle = v; build(); })), row,
+    el("p", { textContent: "Pick a byte above, then press its bits to flip them, as electrical noise might." }), bits, btns(button("Repair", build, true)), out, say,
+    el("p", { textContent: "Challenge: flip two bits so that the checksum still matches but the angle is wrong. It can be done, which is why important systems use stronger checks." }));
+  build();
+}
+
+/* ---- 7. Steering ---- */
+{
+  let K = 4, speed = 200, par = true; const chart = el("div"), say = status("");
+  const show = () => {
+    const dt = .002, pts = [], ask = [], aim = Math.atan2(.12, .33) / RAD; let u = 0, now = 0, y = 0, v = 0, lost = 0, gone = false;
+    for (let i = 0; i <= 2000; i++) {
+      if (i % 25 === 0) {
+        const c = par ? .19 : 0, e = Math.atan2(.12 - c * sin(y), .33 - c * cos(y)) / RAD - y;
+        if (Math.abs(e) < 37.6 + 5) { u = clamp(u + K * .05 * clamp(Math.tan(e * RAD) / Math.tan(30 * RAD) * 30, -40, 40), -85, 85); lost = 0; }
+        else if ((lost += .05) > 1) { gone = true; u = 70 * Math.sin(2 * Math.PI * (lost - 1) / 8); }
+      }
+      if (i % 10 === 0) { pts.push([i * dt, y]); ask.push([i * dt, u]); }
+      now += clamp(u - now, -speed * dt, speed * dt);
+      const t = clamp(20 * (now - y) * RAD - .69 * v * RAD, -1.03, 1.03);
+      v += (t / .0075 / RAD - 4 * v) * dt; y += v * dt;
+    }
+    plot(chart, { x: [0, 4], y: [-20, 60], xl: "Time (s)", yl: "Yaw (°)", label: "Yaw angle over time while turning to a ball at 20 degrees", series: [{ name: "ball", cls: "ref", pts: [[0, aim], [4, aim]] }, { name: "asked for", cls: "s2", pts: ask }, { name: "lamp", cls: "s1", pts }] });
+    const peak = Math.max(...pts.map(p => p[1])), bad = pts.findLastIndex(p => Math.abs(p[1] - aim) > 1);
+    say.textContent = (bad >= pts.length - 5 ? "It never settles in 4 s. " : `Within 1° of the ball after ${pts[bad + 1][0].toFixed(2)} s. `) + `Highest angle: ${peak.toFixed(0)}°.` + (gone ? " It lost sight of the ball and went searching." : "");
+  };
+  const scene = demo("#d7", "Turn up the gain", slider("Gain", 1, 20, K, "", v => { K = v; show(); }), slider("Turning speed limit", 20, 200, speed, "° a second", v => { speed = v; show(); }, 10),
+    check("Camera sits in front of the axis (true for Lumo)", v => { par = v; show(); }, true), say, el("p", { textContent: "Now set the gain back to 4 and the speed limit to 20. The asked-for angle runs far ahead of the slow motor. Engineers call that windup." }));
+  scene.classList.add("plain"); scene.append(chart); show();
+}
+
+/* ---- 8. Balance ---- */
+const tipForce = (r, m, h = .285) => { const M = 1.409 + m, com = .0831 / M; return { M, com, F: M * 9.81 * (r / 1000 - com) / h }; };
+{
+  let r = 122, m = 1.25, h = 285; const out = numbers(), say = status("");
+  const show = () => {
+    const t = tipForce(r, m, h / 1000), z = (224.3 + 15 * m) / t.M, L = Math.max(t.F, 0) * 6 + 20;
+    lamp.foot = r - 10; lamp.plate = m * 13; lamp.draw();
+    lamp.over.innerHTML = `<path class="drop" d="M${t.com * 1000} ${-z}V0M${r} 0V22M${t.com * 1000} 0V22M${t.com * 1000} 16H${r}"/><circle class="knob" cx="${t.com * 1000}" cy="${-z}" r="8"/><path d="M${r} -4l-9 20h18z" fill="#b3261e" stroke="#fff"/>
+      <path d="M${150 - L} ${-h}H150" stroke="#b3261e" stroke-width="7"/><path d="M150 ${-h - 14}v28l22 -14z" fill="#b3261e"/>`;
+    out.textContent = `mass           = ${t.M.toFixed(2)} kg\ncenter of mass = ${(t.com * 1000).toFixed(0)} mm forward\nedge           = ${r} mm forward\n\npush = ${t.M.toFixed(2)} × 9.81 × (${(r / 1000).toFixed(3)} − ${t.com.toFixed(3)}) / ${(h / 1000).toFixed(3)}\n     = ${minusF(t.F)} N`;
+    say.textContent = t.F <= 0 ? "Negative: the center of mass is already past the edge. It falls over by itself." : `It takes about ${t.F.toFixed(1)} N to tip it, pushing ${h} mm above the desk.`;
+  };
+  const scene = demo("#d8", "Balance the torques", slider("Edge of the base, from the middle", 50, 160, r, " mm", v => { r = v; show(); }), slider("Extra weight in the base", 0, 2, m, " kg", v => { m = v; show(); }, .05), slider("Height of the push", 100, 340, h, " mm", v => { h = v; show(); }, 5), out, say);
+  const lamp = sideView(scene, { start: { ...PARKED, shoulder: 5, elbow: 55, nod: -48 }, view: "-175 -430 440 475" }); show();
+  const SIM = [[85, [1.7, 3.6, 5.6, 8.6]], [112, [3.1, 5.5, 8.8, 12.7]], [140, [4.5, 8, 12.1, 16.9]]], KG = [0, .6, 1.25, 2];
+  const pts = SIM.flatMap(([f, fs]) => fs.map((s, i) => { const F = tipForce(f + 10, KG[i]).F; return [F, s, `Base ${f + 10} mm, extra weight ${KG[i]} kg: formula ${F.toFixed(1)} N, simulator ${s} N`]; }));
+  const chart = el("div"), table = el("details", {}, el("summary", { textContent: "Show the numbers as a table" }));
+  table.append(el("table")); $("table", table).innerHTML = `<thead><tr><th>Base and extra weight</th><th>Formula</th><th>Simulator</th></tr></thead><tbody>${pts.map(p => `<tr><td>${p[2].split(":")[0]}</td><td>${p[0].toFixed(1)} N</td><td>${p[1]} N</td></tr>`).join("")}</tbody>`;
+  wide("#d8b", "Twelve bases", chart, table).classList.add("mid");
+  plot(chart, { x: [0, 18], y: [0, 18], xl: "Formula (N)", yl: "Simulator (N)", label: "Simulated tipping force against the formula for 12 bases", tip: "Move over or tap a dot to see which base it is.", series: [{ name: "perfect agreement", cls: "ref", pts: [[0, 0], [18, 18]] }, { name: "one base", cls: "s1", dots: true, pts }] });
+}
+
+/* ---- 9. Finding phrases. Same rule as Ears.phrases in voice.py ---- */
+{
+  const seq = [[14, .05], [2, .42], [6, .1], [18, .9], [3, .42], [9, .85], [13, .12], [20, .9], [34, .06], [3, .6], [30, .05]], P = [];
+  seq.forEach(([n, p], k) => { for (let i = 0; i < n; i++) P.push(clamp(p + .06 * Math.sin(i * 2.1 + k * 1.7) + .03 * Math.sin(i * 5.3), 0, 1)); });
+  const c = { on: .5, keep: .35, quiet: 20 }, chart = el("div"), say = status("");
+  const show = () => {
+    const found = []; let start = -1, quiet = 0, blips = 0;
+    P.forEach((p, i) => {
+      const loud = p > (start >= 0 ? c.keep : c.on);
+      if (start < 0) { if (loud) { start = Math.max(0, i - 9); quiet = 0; } return; }
+      quiet = loud ? 0 : quiet + 1;
+      if (quiet > c.quiet) { if (i - start + 1 - quiet > 16) found.push([start, i + 1]); else blips++; start = -1; }
+    });
+    const s = .032, end = P.length * s, flat = v => [[0, v], [end, v]];
+    plot(chart, { x: [0, end], y: [0, 1], xl: "Time (s)", yl: "How likely it is speech", label: "Speech probability over time with detected phrases shaded", bands: found.map(([a, b]) => [a * s, b * s]),
+      series: [{ name: "speech", cls: "s1", pts: P.map((p, i) => [i * s, p]) }, { name: "start above", cls: "s2", pts: flat(c.on) }, { name: "keep above", cls: "ref", pts: flat(c.keep) }] });
+    say.textContent = `${found.length} phrase${found.length === 1 ? "" : "s"} found (shaded)${blips ? `, ${blips} short noise thrown away` : ""}${start >= 0 ? ", and one still waiting for its ending" : ""}. Lumo waits ${((c.quiet + 1) * 32 / 1000).toFixed(2)} s after you stop before it does anything.`;
+  };
+  wide("#d9", "Cut the stream into phrases", chart, el("p", { textContent: "We made up this trace: one sentence with a short breath in the middle, then a click. Can you make Lumo cut the sentence in two?" }),
+    el("div", { className: "pair" }, slider("Start above", .1, .95, .5, "", v => { c.on = v; show(); }, .05), slider("Keep going above", .05, .95, .35, "", v => { c.keep = v; show(); }, .05), slider("Quiet chunks before it ends", 2, 40, 20, "", v => { c.quiet = v; show(); })), say);
+  show();
+}
+{
+  let guard = false, run = 0; const L = loopList([["You", "…"], ["AI", "…"], ["Lamp", "Awake, turn = 0."]]), w = ms => new Promise(r => setTimeout(r, ms));
+  const go = button("Ask for a dance, then say Stop!", async () => {
+    const me = ++run, live = () => me === run, dead = async ms => { await w(ms); return !live(); }; go.disabled = true;
+    lamp.move(UP); L.set(0, "“Lumo, dance!”"); L.set(1, "Thinking. It will answer with turn = 0."); L.set(2, "Awake, turn = 0."); if (await dead(1500)) return;
+    L.set(0, "“Stop!”"); L.set(2, "Folding down. The stop makes turn = 1."); lamp.move(PARKED); if (await dead(1700)) return;
+    L.set(1, "Finished: action happy, turn = 0.");
+    if (guard) L.set(2, "0 isn't 1, so the old action is thrown away. Lumo stays asleep.");
+    else { L.set(2, "The late action runs. Lumo wakes up and dances after you told it to stop!"); lamp.move(UP); for (let i = 0; i < 6; i++) { if (await dead(280)) return; lamp.move({ tilt: i % 2 ? 22 : -22, ear_r: i % 2 ? 30 : -30, ear_l: i % 2 ? -30 : 30 }); } lamp.move({ tilt: 0, ear_r: 0, ear_l: 0 }); }
+    go.disabled = false;
+  }, true);
+  const scene = demo("#d9b", "Win the race", check("Use the turn counter", v => { guard = v; }), btns(go), L.ol);
+  const lamp = new Lamp(scene);
+}
+
+/* ---- 10. parse() and Talk.hear() from voice.py, in JavaScript ---- */
+{
+  const ACTIONS = ["none", "follow", "read", "happy", "sleep"];
+  function parse(text) {
+    let say, act;
+    try { const d = JSON.parse(text.match(/\{.*\}/s)[0]); say = d.say; act = d.action; }
+    catch { say = text.replace(/[{}\[\]"`]|json|say:|action:.*/g, "").trim(); act = "none"; }
+    return [(typeof say === "string" ? say : "").slice(0, 300), ACTIONS.includes(act) ? act : "none", act];
+  }
+  const box = el("textarea", { rows: 4, spellcheck: false, id: "ai", value: '{"action": "read", "say": "Here is your light."}' }), out = numbers(), say = status("");
+  const show = () => { const [s, a, raw] = parse(box.value); out.textContent = `say    = ${JSON.stringify(s)}\naction = ${JSON.stringify(a)}`; say.textContent = a === "none" ? (raw === "none" ? "Lumo only talks." : "Not on the list, so nothing moves.") : `Allowed. Lumo does "${a}".`; };
+  box.oninput = show;
+  const put = t => { box.value = t; show(); };
+  const scene = demo("#d10", "What gets through?", out, say, btns(button("Good answer", () => put('{"action": "read", "say": "Here is your light."}')), button("Invented action", () => put('{"action": "explode", "say": "Boom!"}')), button("Chatty answer", () => put('Sure! Here you go:\n{"action": "happy", "say": "Wheee!"}\nAnything else?')), button("Wrong type", () => put('{"action": ["read", "happy"], "say": 42}')), button("Broken JSON", () => put('{"action": "read", "say": "Hello'))));
+  scene.classList.add("plain"); scene.style.placeItems = "stretch"; scene.append(el("label", { htmlFor: "ai", textContent: "The AI's raw answer (type anything):" }), box); show();
+
+  const NAME = /\b(l[ou]+m+(o|a|oh|ow)|loom ?o)\b/i, HALT = /\b(shut ?down|power off|go to sleep|stop moving|freeze|emergency)\b|^\W*(\w+\W+)?stop\b/i;
+  let awake = false, busy = false;
+  const inp = el("input", { type: "text", id: "said", value: "Lumo, stop", spellcheck: false, autocomplete: "off" }), why = el("ul"), res = status("");
+  const hear = () => {
+    const t = inp.value, named = NAME.test(t), halt = HALT.test(t), first = /^\W*stop\b/i.test(t), yes = (v, s) => `<li>${v ? "✓" : "✗"} ${s}</li>`;
+    why.innerHTML = yes(named, "Contains the name") + yes(halt, "Matches a stop pattern") + yes(first, "Starts with “stop”") + yes(awake, "You were already talking") + yes(busy, "Lumo is busy");
+    res.textContent = !/\w/.test(t) ? "Ignored: no words." : halt && (named || awake || busy || first) ? "STOP. No AI involved." : busy || !(named || awake) ? "Ignored." : "Ask the AI.";
+  };
+  inp.oninput = hear; why.className = "ticks";
+  const s2 = demo("#d10b", "Stop, ask or ignore?", res, why);
+  s2.classList.add("plain"); s2.style.placeItems = "stretch"; s2.style.alignContent = "start";
+  s2.append(el("label", { htmlFor: "said", textContent: "What someone says:" }), inp, check("Lumo and you talked in the last 20 s", v => { awake = v; hear(); }), check("Lumo is thinking or talking right now", v => { busy = v; hear(); })); hear();
+}
+
+/* ---- One problem per chapter: [question, answer, tolerance, unit, working] ---- */
+const PROBLEMS = [
+  ["The physics runs every 2 ms and the brain every 50 ms. How many physics steps happen for each look?", 25, 0, "steps", "50 ms ÷ 2 ms = 25. You can see it in the code: <code>if i % 25 == 0: self.brain.tick(...)</code>"],
+  ["Shoulder at 0°, elbow at 60°. How far forward is the neck joint, in millimetres?", 90.9, 1, "mm", "α₁ = 0° and α₂ = 60°, so forward = 105·sin 0° + 105·sin 60° = 0 + 90.9 = 90.9 mm. Check it with the sliders."],
+  ["The elbow is at 60°. How long is the straight line d from shoulder to neck, in millimetres?", 181.9, 1, "mm", "Rearrange the elbow formula: d² = 2·105² + 2·105²·cos 60° = 22,050 + 11,025 = 33,075, so d = 181.9 mm. Or halve the isosceles triangle: d = 2 × 105 × cos 30°."],
+  ["You tape a 100 g phone to the lamp, 15 cm in front of the shoulder joint. How much torque does it add at the shoulder, in N·m?", .147, .004, "N·m", "0.1 kg × 9.81 × 0.15 m = 0.147 N·m. In the reading pose that takes the shoulder from 0.85 to almost 1.00, right at the edge of its 1.03 limit."],
+  ["A joint carries a steady 0.5 N·m with kp = 20 N·m per radian. How many degrees does it droop? (1 rad = 57.3°)", 1.43, .04, "°", "Droop = load ÷ kp = 0.5 ÷ 20 = 0.025 rad. In degrees: 0.025 × 57.3 = 1.43°."],
+  ["Step 2048 is 0°. Which step number means +45°?", 2560, 0, "", "45 ÷ 360 × 4096 = 512 steps, and 2048 + 512 = 2560. In hex that's 0A00, so the bytes on the wire are 00 then 0A."],
+  ["With 0.2 of the error removed on each look and no delay, a ball starts 30° off. How big is the error after 5 looks, in degrees?", 9.83, .15, "°", "Each look leaves 0.8 of the error: 30 × 0.8⁵ = 30 × 0.328 = 9.8°. After 20 looks, one second, it's down to 0.35°."],
+  ["A 3 kg lamp has its center of mass 40 mm forward and its edge 120 mm forward. What push tips it at a height of 0.3 m, in newtons?", 7.85, .1, "N", "3 × 9.81 × (0.120 − 0.040) ÷ 0.3 = 29.43 × 0.08 ÷ 0.3 = 7.85 N."],
+  ["The microphone takes 16,000 samples a second. How many milliseconds of sound are in 512 samples?", 32, 0, "ms", "512 ÷ 16,000 = 0.032 s = 32 ms."],
+  ["There are 5 allowed actions. The AI answers with 1,000 random made-up action words, none of them on the list. How many make Lumo move?", 0, 0, "", "None. That's the beauty of an allowlist: the number of possible bad answers doesn't matter."],
+  ["Your nodding move uses sin(tau × 1.5 × age) and lasts 4 seconds. How many nods is that?", 6, 0, "nods", "1.5 cycles a second × 4 s = 6 cycles, and each cycle is one nod."],
+];
+const lessons = $$("main section"), links = [];
+lessons.forEach((s, i) => {
+  const a = el("a", { href: "#" + s.id }, el("b", { textContent: i + 1 }), el("span", { textContent: s.dataset.name }));
+  a.setAttribute("aria-label", `Chapter ${i + 1}: ${s.dataset.name}`); links.push(a); $("nav ol").append(el("li", {}, a));
+  const [q, ans, tol, unit, how] = PROBLEMS[i], inp = el("input", { type: "text", inputMode: "decimal", id: "p" + i, autocomplete: "off" }), why = el("p", { className: "why" }), work = el("details", {}, el("summary", { textContent: "Show the working" }));
+  why.setAttribute("aria-live", "polite"); work.append(el("p", { innerHTML: how }));
+  const form = el("form", { className: "answer" }, inp, el("span", { textContent: unit }), el("button", { textContent: "Check", className: "main" }));
+  form.onsubmit = e => {
+    e.preventDefault(); const v = parseFloat(inp.value.replace(",", ".").replace("−", "-")), ok = Math.abs(v - ans) <= tol + 1e-9;
+    why.replaceChildren(el("b", { className: ok ? "right" : "wrong", textContent: isNaN(v) ? "Type a number first." : ok ? "✓ Correct." : "✗ Not that. " }), isNaN(v) || ok ? "" : Math.abs(v) > Math.abs(ans) ? "Too big. Check your units, then try again or open the working." : "Too small. Check your units, then try again or open the working.");
+    if (ok) { a.classList.add("done"); a.setAttribute("aria-label", `Chapter ${i + 1}: ${s.dataset.name}, solved`); work.open = true; }
+  };
+  s.append(el("div", { className: "quiz" }, el("h3", { textContent: "Work it out" }), el("p", {}, el("label", { htmlFor: "p" + i, textContent: q })), form, why, work));
+  $("h2", s).tabIndex = -1;
+});
+function show(first) {
+  const i = Math.max(0, lessons.findIndex(s => "#" + s.id === location.hash));
+  lessons.forEach((s, k) => s.hidden = k !== i);
+  links.forEach((a, k) => k === i ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  document.title = `${lessons[i].dataset.name} · Lumo for engineers`;
+  const p = $(".pager"), link = (k, cls, t) => el("a", { href: "#" + lessons[k].id, className: cls, textContent: t });
+  p.replaceChildren();
+  if (i > 0) p.append(link(i - 1, "", "← Back"));
+  if (i < lessons.length - 1) p.append(link(i + 1, "next", `Next: ${lessons[i + 1].dataset.name} →`));
+  if (!first) { scrollTo(0, 0); $("h2", lessons[i]).focus({ preventScroll: true }); }
+}
+addEventListener("hashchange", () => show());
+show(true);
+</script>
+</body>
+</html>
