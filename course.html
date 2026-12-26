@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Build Lumo's brain: a robotics course in Python</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #e8eff4; --panel: #fff; --ink: #1b2a35; --mute: #4a5d6b; --line: #b9c8d3;
+  --glow: #ffd45c; --hi: #0b57b5; --good: #17752f; --bad: #b23a26; --sky1: #d9e6f2; --sky2: #a9bfd3; --desk: #b88f6b;
+  --round: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111b24; --panel: #1b2833; --ink: #e7eef3; --mute: #a9bac6; --line: #3c5061;
+    --hi: #6fb6ff; --good: #6fdc8a; --bad: #ff9d88; --sky1: #3b4f63; --sky2: #25364a; --desk: #6d5240;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1.125rem/1.6 system-ui, sans-serif; }
+.wrap { max-width: 1180px; margin: auto; padding: 1rem 1rem 3rem; }
+h1, h2, h3 { font-family: var(--round); line-height: 1.2; text-wrap: balance; }
+h1 { font-size: 1.25rem; margin: 0 0 .75rem; }
+h2 { font-size: clamp(1.8rem, 5vw, 2.6rem); margin: 0 0 1rem; outline: none; }
+h3 { font-size: 1.3rem; margin: 2.25rem 0 .5rem; }
+p, main ul, main ol, table { max-width: 64ch; }
+dfn { font-style: normal; font-weight: 700; }
+a { color: inherit; }
+code, pre { font-family: var(--mono); font-size: .9em; }
+pre { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; overflow-x: auto; line-height: 1.5; }
+:focus-visible { outline: 3px solid #2f7fd6; outline-offset: 2px; }
+
+nav ol { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+nav a { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 8px; text-decoration: none; font-family: var(--round); font-weight: 600; background: var(--panel); }
+nav a span { display: none; }
+nav a[aria-current] { background: var(--glow); color: #1b2a35; }
+nav a.done b::after { content: "✓"; color: var(--good); font-size: .75em; vertical-align: super; }
+nav a[aria-current].done b::after { color: inherit; }
+@media (min-width: 1000px) {
+  .wrap { display: grid; grid-template-columns: 215px minmax(0, 1fr); gap: 0 2.5rem; padding-top: 2rem; }
+  header { position: sticky; top: 2rem; align-self: start; }
+  nav ol { display: block; }
+  nav a { justify-content: flex-start; gap: .6rem; padding: 0 .75rem; font-size: 1rem; background: none; }
+  nav a:hover { background: var(--panel); }
+  nav a[aria-current] { background: var(--glow); }
+  nav a b { min-width: 2.3em; }
+  nav a span { display: inline; }
+}
+
+.demo { background: var(--panel); border-radius: 14px; overflow: hidden; margin: 1.5rem 0; display: grid; }
+.demo .side { padding: 1rem 1.1rem 1.2rem; min-width: 0; }
+.demo h3 { margin: 0 0 .4rem; }
+.demo p { margin: .4rem 0; }
+@media (min-width: 720px) { .demo.two { grid-template-columns: 1.05fr 1fr; } }
+.scene { background: linear-gradient(var(--sky1), var(--sky2) 72%, var(--desk) 72%); display: grid; place-items: center; min-width: 0; }
+.scene svg { width: 100%; max-height: 460px; display: block; }
+.plain { background: none; padding: .75rem; }
+.eye { background: none; place-items: start stretch; }
+.plain svg { max-height: 380px; }
+svg text { font-family: var(--round); font-weight: 700; fill: var(--ink); }
+
+.cream { fill: #f2e8d6; } .coral { fill: #f07a5e; } .dark { fill: #2b2e30; } .off { fill: #ccc4b2; } .on { fill: #ffe68c; }
+.beam { fill: #ffe68c; opacity: .4; } .ball { fill: #33f21a; stroke: #0d6b05 !important; }
+.part { stroke: #2b2520; stroke-width: 1.6; stroke-linejoin: round; }
+.part.hi { stroke: var(--hi); stroke-width: 5; }
+.beam.part { stroke: none; }
+
+.row { display: grid; grid-template-columns: 1fr auto; gap: 0 .75rem; margin: .5rem 0; font-size: 1rem; }
+.row output { font-variant-numeric: tabular-nums; font-weight: 700; }
+.row input { grid-column: 1 / -1; width: 100%; height: 32px; margin: 0; accent-color: #d9583c; }
+button { font: 600 1rem var(--round); min-height: 44px; padding: .5rem 1rem; border-radius: 10px; border: 2px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+button:hover { border-color: var(--ink); }
+button.main, button[aria-pressed=true] { background: var(--glow); border-color: var(--glow); color: #1b2a35; }
+button:disabled { opacity: .5; cursor: default; }
+.btns { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
+.btns.nums { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.btns.nums button { padding: .5rem 0; }
+kbd { font: 600 .9em var(--mono); border: 1px solid var(--line); border-radius: 5px; padding: 0 .35em; background: var(--panel); }
+.say { min-height: 3.2em; font-weight: 600; }
+.check { display: flex; gap: .6rem; align-items: center; min-height: 44px; cursor: pointer; }
+.check input { width: 22px; height: 22px; flex: none; accent-color: #d9583c; }
+
+.loop { list-style: none; padding: 0; margin: .75rem 0; }
+.loop li { border-left: 5px solid var(--line); padding: .3rem .8rem; margin: .35rem 0; min-height: 3.6em; color: var(--mute); }
+.loop li.now { border-color: var(--glow); color: var(--ink); }
+.loop li.skip { opacity: .6; }
+.loop b { font-family: var(--round); display: block; }
+.loop li.now b { color: var(--ink); }
+
+.quiz { margin: 2.5rem 0 1.5rem; padding: 0; border: 0; border-top: 3px solid var(--line); }
+.quiz .btns { flex-direction: column; align-items: stretch; max-width: 64ch; }
+.quiz button { text-align: left; font-family: inherit; font-weight: 500; line-height: 1.4; }
+.quiz button.right { border-color: var(--good); }
+.quiz button.wrong { border-color: var(--bad); }
+.why { min-height: 4.8em; }
+.why b.right { color: var(--good); } .why b.wrong { color: var(--bad); }
+
+table { border-collapse: collapse; width: 100%; font-size: 1rem; }
+th, td { text-align: left; padding: .4rem .6rem .4rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+canvas { width: 100%; display: block; touch-action: none; cursor: grab; }
+.swatch { height: 70px; border-radius: 10px; border: 1px solid var(--line); }
+.adult { border-left: 5px solid var(--bad); padding: .1rem 0 .1rem 1rem; max-width: 64ch; }
+details { margin: .75rem 0; max-width: 64ch; }
+summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+summary::before { content: "▸"; margin-right: .5rem; }
+details[open] summary::before { content: "▾"; }
+.pager { display: flex; justify-content: space-between; gap: 1rem; margin: 2rem 0; }
+.pager a { font: 600 1.05rem var(--round); padding: .7rem 1.1rem; border-radius: 10px; background: var(--panel); text-decoration: none; }
+.pager a.next { background: var(--glow); color: #1b2a35; margin-left: auto; }
+footer { font-size: 1rem; color: var(--mute); border-top: 1px solid var(--line); }
+nav ol { grid-template-columns: repeat(11, 1fr); }
+.demo { --s1: #257de0; --s2: #f47230; }
+.eq { font: .92rem/1.55 var(--mono); white-space: pre; overflow-x: auto; background: var(--panel); border-left: 4px solid var(--glow); padding: .7rem 1rem; margin: 1rem 0; max-width: 100%; width: fit-content; }
+.eq.live { background: var(--bg); width: auto; font-size: .84rem; }
+.note { border-left: 4px solid var(--line); padding-left: 1rem; color: var(--mute); }
+.plain { place-items: stretch; align-content: center; }
+.plot { width: 100%; display: block; }
+#d9 .plot { max-width: 720px; }
+.plot text { font: 500 13px system-ui, sans-serif; fill: var(--mute); }
+.plot .grid { stroke: var(--line); stroke-width: 1; opacity: .55; }
+.line { fill: none; stroke-width: 2.4; stroke-linejoin: round; } .line.thin { stroke-width: 2; }
+.line.s1 { stroke: var(--s1); } .line.s2 { stroke: var(--s2); } .line.ref { stroke: var(--mute); stroke-dasharray: 6 5; stroke-width: 2; }
+.dot { fill: var(--s1); stroke: var(--panel); stroke-width: 2; } .fill2 { fill: var(--s2); } .band { fill: var(--s1); opacity: .16; }
+.cross { stroke: var(--ink); stroke-width: 1; }
+.legend { display: flex; flex-wrap: wrap; gap: .2rem 1.1rem; font-size: .95rem; padding-left: .3rem; }
+.legend i { display: inline-block; width: 20px; border-top: 3px solid var(--s1); vertical-align: middle; margin-right: .4rem; }
+.legend i.round { width: 11px; height: 11px; border: 0; border-radius: 50%; background: var(--s1); } .legend i.s2 { border-color: var(--s2); } .legend i.ref { border-top: 2px dashed var(--mute); }
+.demo p.read { font-size: .92rem; color: var(--mute); min-height: 3em; margin: .2rem .3rem; }
+.bone { fill: none; stroke: var(--s1); stroke-width: 4; stroke-linejoin: round; } .bone.ghost { stroke-dasharray: 3 7; stroke-width: 3; opacity: .8; }
+.knob { fill: #fff; stroke: var(--s1); stroke-width: 4; } .drop { fill: none; stroke: var(--ink); stroke-width: 2; stroke-dasharray: 5 5; }
+.zone { fill: var(--s1); opacity: .3; } .limit { fill: none; stroke: var(--ink); stroke-dasharray: 3 8; opacity: .5; }
+.target { fill: var(--s2); fill-opacity: .6; stroke: #fff; stroke-width: 3; }
+.bar { display: grid; grid-template-columns: 1fr auto; font-size: 1rem; margin: .6rem 0; }
+.bar i { grid-column: 1 / -1; height: 10px; border-radius: 4px; background: var(--bg); overflow: hidden; } .bar u { display: block; height: 100%; background: var(--s1); border-radius: 0 4px 4px 0; } .bar u.over { background: #dc3c3d; }
+.pair { display: grid; gap: 0 1.5rem; } @media (min-width: 720px) { .pair { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); } }
+.bytes { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 5px; margin: .75rem 0; } .bytes button { padding: .4rem .2rem; display: grid; } .bytes b { font: 700 1.3rem var(--mono); } .bytes span { font-size: .8rem; font-weight: 500; }
+.bits { display: grid; grid-template-columns: repeat(8, minmax(0, 52px)); gap: 4px; margin: .5rem 0; } .bits button { padding: .4rem 0; font: 700 1.1rem var(--mono); }
+.mid { max-width: 640px; }
+textarea, input[type=text] { font: 1rem/1.5 var(--mono); width: 100%; padding: .6rem .7rem; border: 2px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); margin: .4rem 0; }
+.answer { display: flex; align-items: center; gap: .6rem; } .answer input[type=text] { width: 9rem; background: var(--panel); } .quiz .answer button { text-align: center; font-family: var(--round); font-weight: 600; }
+.quiz .why { min-height: 1.6em; } .ticks { list-style: none; padding: 0; margin: .5rem 0; }
+@media (prefers-color-scheme: dark) { .demo { --s1: #338ced; --s2: #e76624; } }
+@media (max-width: 719px) { .plot text { font-size: 18px; } .eq.live { white-space: pre-wrap; padding: .6rem .7rem; } }
+
+.pic { width: 100%; max-width: 560px; border-radius: 14px; display: block; margin: 1rem 0; }
+.goal { background: var(--panel); border-left: 4px solid var(--good); padding: .8rem 1rem; }
+.work { border: 2px solid var(--line); border-radius: 14px; padding: .2rem 1.1rem; margin: 1.2rem 0; } .work h4 { margin: .8rem 0 0; }
+.cmd { border-left: 4px solid var(--glow); }
+main { --s1: #257de0; --s2: #f47230; --s3: #1c8a5b; } .line.s3 { stroke: var(--s3); } .legend i.s3 { border-color: var(--s3); }
+[id^=f-] { max-width: 600px; background: var(--panel); border-radius: 12px; padding: .8rem; margin: 1rem 0; } [id^=f-] .read { font-size: .92rem; color: var(--mute); margin: .2rem .3rem; min-height: 1.5em; }
+@media (prefers-color-scheme: dark) { main { --s1: #338ced; --s2: #e76624; --s3: #35a876; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Build Lumo’s brain</h1>
+  <nav aria-label="Lessons"><ol></ol></nav>
+</header>
+<main>
+<section id="l0" data-name="Start here">
+  <h2>Build a robot's brain from an empty file</h2>
+  <img class="pic" alt="A simulated lamp robot on a desk looking at a green ball and ignoring a green box. A small picture in the corner shows the camera's view." src="data:image/jpeg;base64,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">
+  <p>By the end of this course, a simulated lamp robot will follow a green ball using code <b>you</b> wrote: the motor control, the geometry, the vision and the prediction. In the picture, the lamp is looking at the ball and ignoring a green box that's trying to fool it. The small picture is what its camera sees.</p>
+  <h3>Who it's for</h3>
+  <p>You should be comfortable with Python functions, lists, dictionaries and classes, and with sin, cos and rearranging equations. Matrices, torque and derivatives are explained when you need them. Never written a class? Do a beginner Python course first, or this will be frustrating.</p>
+  <h3>How each lesson works</h3>
+  <ol>
+    <li><b>Read</b> the idea and follow the worked example with pen and paper.</li>
+    <li><b>Write</b> the missing functions in <code>work/</code>. Each has a description of exactly what it must do.</li>
+    <li><b>Check</b> them. The checker says what it expected and what it got.</li>
+    <li><b>Experiment.</b> Write down your prediction <em>before</em> you run it. This is where most of the learning happens.</li>
+    <li><b>Explain.</b> Answer the questions out loud, then open the answers.</li>
+  </ol>
+  <p>Take your time: one or two lessons a week is a good pace. Every lesson uses code from the ones before, so don't skip.</p>
+  <h3>Set up</h3>
+  <p>You need Python 3.10 or newer. In Terminal (on Windows, use <code>.venv\Scripts\activate</code> for the fourth line):</p>
+  <pre>git clone https://github.com/fernfant/lamp-tutorial.git
+cd lamp-tutorial/course
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python check.py 1</pre>
+  <p>You should see five crosses that say "not written yet". That's your to-do list. Run everything from this folder. In your own experiment files, <code>import tools</code> first: it lets Python find your code in <code>work/</code>.</p>
+  <table>
+    <thead><tr><th>File</th><th>What it's for</th></tr></thead>
+    <tbody>
+      <tr><td><code>work/</code></td><td>your code. Edit only this</td></tr>
+      <tr><td><code>check.py 3</code></td><td>marks lesson 3</td></tr>
+      <tr><td><code>score.py</code></td><td>scores your finished brain in Lesson 10</td></tr>
+      <tr><td><code>film.py swing</code></td><td>saves a film of your lamp</td></tr>
+      <tr><td><code>solutions/</code></td><td>one working answer. Try for 30 minutes before you look</td></tr>
+    </tbody>
+  </table>
+  <p class="note">Stuck? Print the values, test with numbers you can work out by hand (0° and 90° are good), and read the check's message again. If you do open a solution, close it and write your own from memory.</p>
+  <p class="note">Lumo is a design and a simulation. The real lamp hasn't been built, so masses and friction are estimates. If you ever build one, an adult must do the mains power, the 12 V wiring and the first power-on.</p>
+</section>
+
+<section id="l1" data-name="Motion from forces">
+  <h2>Lesson 1: Motion from forces</h2>
+  <p class="goal"><b>You'll write</b> <code>work/joint.py</code>, a tiny physics engine for one joint.<br><b>You'll learn</b> how a computer turns forces into motion, and how it can get it badly wrong.</p>
+  <h3>Newton's law, for turning</h3>
+  <p>You may know F = m·a: force equals mass times acceleration. Turning works the same way with different names:</p>
+  <div class="eq">torque = inertia × angular acceleration        τ = I·α</div>
+  <p><dfn>Torque</dfn> τ is a turning force, in newton metres (N·m). <dfn>Moment of inertia</dfn> I says how hard something is to spin up. For a small mass m at distance L from the joint, I = m·L². Distance counts twice, which is why a long arm is so much harder to swing than a short one.</p>
+  <p>Angles are in <dfn>radians</dfn> here. One radian is about 57.3°, and π radians is 180°. Physics formulas like τ = I·α only work in radians.</p>
+  <h3>Gravity's torque</h3>
+  <p>Measure the angle θ from straight up. A mass at distance L sits L·sin θ to the side of the joint. Gravity pulls down with force m·g, where g = 9.81. Torque is force times sideways distance:</p>
+  <div class="eq">τ = m·g·L·sin θ</div>
+  <p>Test it in your head. Straight up, sin 0 = 0: balanced. Sideways, sin 90° = 1: the most torque. The sign is positive when θ is, so gravity pushes the arm <em>further</em> from upright. Upright is a balance point, but an unstable one.</p>
+  <h3>Stepping through time</h3>
+  <p>Acceleration tells you how speed changes, and speed tells you how the angle changes. A computer can't do that smoothly, so it takes small steps of length dt:</p>
+  <div class="eq">speed ← speed + acceleration·dt
+angle ← angle + speed·dt</div>
+  <p>Now a question that looks too small to matter: in the second line, do you use the old speed or the new one? Using the old speed is called <dfn>Euler's method</dfn>. Using the new one is <dfn>semi-implicit Euler</dfn>.</p>
+  <div class="work"><h4>Worked example</h4>
+    <p>angle = 1, speed = 2, acceleration = 3, dt = 0.1.</p>
+    <p>Euler: angle = 1 + 2 × 0.1 = <b>1.2</b>, speed = 2 + 3 × 0.1 = <b>2.3</b>.<br>Semi-implicit: speed = <b>2.3</b> first, then angle = 1 + 2.3 × 0.1 = <b>1.23</b>.</p></div>
+  <h3>Write it</h3>
+  <p>Open <code>work/joint.py</code> and write all six functions. To know which stepper is right, you need a referee, and physics has one: with no motor and no friction, a pendulum's total <dfn>energy</dfn> can't change.</p>
+  <div class="eq">energy = ½·I·speed² + m·g·L·cos θ</div>
+  <pre class="cmd">python check.py 1</pre>
+  <details><summary>Hint: swing()</summary><p>The stepper is passed in as a function, so you can call <code>stepper(angle, speed, acc, dt)</code>. Record the energy <em>before</em> each step, so that the first entry is the starting energy.</p></details>
+  <h3>Experiment: who invents energy?</h3>
+  <p>Save this as <code>lab1.py</code> in the <code>course</code> folder. First, predict: how big will the difference be after 10 seconds?</p>
+  <pre class="run">from tools import chart
+from joint import euler, semi_implicit, swing
+
+chart("energy", "time (s)", "energy (J)", euler=swing(euler), semi_implicit=swing(semi_implicit))
+print(swing(euler, dt=.001)[-1])</pre>
+  <details><summary>What you should see</summary>
+    <div id="f-energy"></div>
+    <p>Euler climbs from −0.41 J to about +2.2 J, out of nowhere. The pendulum ends up spinning over the top! Semi-implicit Euler wobbles a little but stays within 0.04 J. Making dt ten times smaller helps Euler (it only reaches −0.15 J) but doesn't cure it.</p>
+    <p>Same formulas, same cost, one line swapped. Real physics engines, including the one you'll use in Lesson 6, are built around methods from the second family.</p></details>
+  <h3>Find the bug</h3>
+  <pre>def semi_implicit(angle, speed, acc, dt):
+    angle += speed * dt
+    speed += acc * dt
+    return angle, speed</pre>
+  <details><summary>Answer</summary><p>It updates the angle first, with the old speed, so it's plain Euler with the wrong name. No crash and no warning: only the energy test reveals it. This is why you test against something you know must be true.</p></details>
+  <h3>Explain it</h3>
+  <details><summary>Why is a pendulum's period longer if the rod is longer?</summary><p>Torque grows with L, but inertia grows with L². Acceleration = m·g·L·sin θ ÷ (m·L²) = g·sin θ ÷ L. A longer rod accelerates less. The mass cancels, so it doesn't matter.</p></details>
+  <details><summary>Your simulation blows up to huge numbers. What are two likely causes?</summary><p>The time step is too large for how fast things change, or a sign is wrong so a force that should resist motion feeds it instead. Halve dt: if the problem stays, suspect a sign.</p></details>
+</section>
+
+<section id="l2" data-name="Feedback control">
+  <h2>Lesson 2: Feedback control</h2>
+  <p class="goal"><b>You'll write</b> <code>work/control.py</code>: a motor controller and the tools to judge it.<br><b>You'll learn</b> the most widely used idea in control engineering, and its three classic failures.</p>
+  <h3>P: a spring made of code</h3>
+  <p>You want the joint at a target. Measure the <dfn>error</dfn> = target − angle, and push in proportion to it: τ = kp·error. That behaves exactly like a spring. And what does a mass on a spring do? It bounces.</p>
+  <h3>D: making it stop</h3>
+  <p>Add a torque that opposes speed: τ = kp·error − kd·speed. How much is enough? Put it into Newton's law, writing x for the error. With a fixed target, the speed is −x′ and the acceleration is −x″ (each ′ means "rate of change"):</p>
+  <div class="eq">I·x″ + kd·x′ + kp·x = 0</div>
+  <p class="note">The next step uses complex numbers. If you haven't met them, skip to the last formula in this section and test it in Experiment 1.</p>
+  <p>Try a solution that shrinks like e^(s·t), where e ≈ 2.718 and s is a number to find. Each ′ multiplies by s, which leaves a quadratic you can solve:</p>
+  <div class="eq">I·s² + kd·s + kp = 0        s = ( −kd ± √(kd² − 4·I·kp) ) / 2I</div>
+  <p>Look inside the square root. If it's negative, s is a complex number, and that means <b>oscillation</b>. If it's positive, there's none. The border is called <dfn>critical damping</dfn>:</p>
+  <div class="eq">kd² = 4·I·kp      so      kd = 2·√(kp·I)</div>
+  <h3>I: removing the last bit of error</h3>
+  <p>Now add a steady load, like the weight of the lamp's head. At rest the speed is 0, so the spring alone must carry it: kp·error = load. The error <em>can't</em> be zero. To fix that, add up the error over time (the <dfn>integral</dfn>) and push in proportion to the sum. Even a tiny error grows into a big push if it lasts.</p>
+  <div class="eq">torque = kp·error + ki·Σ(error·dt) − kd·speed</div>
+  <p>That's a <dfn>PID controller</dfn>. The trap: a real motor has a limit. While it's pushing as hard as it can, the error stays and the sum keeps growing. When the joint finally arrives, that huge sum shoves it far past the target. This is <dfn>integral windup</dfn>. The cure is one <code>if</code>: don't add to the sum while the motor is at its limit.</p>
+  <div class="work"><h4>Worked example</h4>
+    <p>I = 0.04 and kp = 20. Critical kd = 2·√(20 × 0.04) = 2·√0.8 = <b>1.79</b>.</p>
+    <p>A steady load of 0.4 N·m gives an error of 0.4 ÷ 20 = 0.02 rad = <b>1.15°</b>.</p></div>
+  <h3>Write it</h3>
+  <p><code>PID.update</code>, <code>critical_kd</code>, <code>ramp</code>, <code>run</code>, <code>overshoot</code> and <code>settle_time</code>, including the anti-windup rule. The last two matter more than they look. "It seems better" is an opinion. "It settles in 0.25 s instead of 0.74 s" is engineering.</p>
+  <pre class="cmd">python check.py 2</pre>
+  <details><summary>Hint: anti-windup</summary><p>Work out a <em>candidate</em> sum that includes this step's error, use it to get the torque you want, then clamp. Save the candidate into <code>self.total</code> only if clamping changed nothing.</p></details>
+  <details><summary>Hint: settle_time()</summary><p>Walk through the trace keeping one variable, <code>since</code>. When the angle is inside the band and <code>since</code> is None, store the time. When it leaves the band, set it back to None.</p></details>
+  <h3>Experiment 1: tune it</h3>
+  <pre class="run">from math import radians
+from tools import chart
+from control import PID, overshoot, run, settle_time
+
+goal = radians(20)
+traces = {f"kd={kd}": run(PID(20, kd), goal, seconds=1.2) for kd in (.4, 1.79, 3.6)}
+for name, t in traces.items():
+    print(name, round(overshoot(t, goal), 3), settle_time(t, goal, radians(.5)))
+chart("tuning", "time (s)", "angle (rad)", **traces)</pre>
+  <details><summary>What you should see</summary>
+    <div id="f-kd"></div>
+    <p>To settle within 0.5°: kd = 0.4 takes 0.74 s and overshoots by about 10°. Critical damping takes 0.25 s with no overshoot. Doubling kd again takes 0.63 s, because the joint now crawls. Both too little and too much damping cost you time.</p></details>
+  <h3>Experiment 2: cause windup on purpose</h3>
+  <p>Ask for a big move of 60° with a motor limit of 1.03 N·m, ki = 30 and a load of −0.4 N·m that fights the motor. Run it with your anti-windup <code>if</code>, then with it replaced by <code>if True:</code>. Predict which numbers change.</p>
+  <pre class="run">from math import degrees, radians
+import tools
+from control import PID, overshoot, run, settle_time
+
+t = run(PID(20, 1.79, 30, limit=1.03), radians(60), load=-.4, seconds=6)
+print(degrees(overshoot(t, radians(60))), settle_time(t, radians(60), radians(1)))</pre>
+  <details><summary>What you should see</summary>
+    <div id="f-wind"></div>
+    <p>With protection: 1.2° of overshoot, settled in 0.8 s. Without it: 19° of overshoot, settled in 2.2 s. Put your <code>if</code> back afterwards!</p></details>
+  <h3>Explain it</h3>
+  <details><summary>Why not remove the droop by making kp enormous?</summary><p>Error = load ÷ kp, so it would shrink. But a real loop has delays, noisy sensors and gears with some play. A very stiff loop reacts violently to every tiny measurement error, and it starts to buzz or shake.</p></details>
+  <details><summary>You move the target at a steady 100° a second. Why does the joint lag behind it?</summary><p>The damping term resists all speed, including the speed you want. To keep moving, the spring term must cancel it: kp·error = kd·speed. The lag is kd·speed ÷ kp. Better controllers damp the <em>difference</em> between the target's speed and the joint's.</p></details>
+  <details><summary>Challenge: does your PID remove the droop from a load that changes with angle?</summary><p>Yes, if the target stays still. The sum keeps growing until the error is zero, whatever the load is there. If the target moves, the needed push keeps changing and the sum is always late. Lesson 5 has a better way: calculate the load.</p></details>
+</section>
+
+<section id="l3" data-name="Frames and matrices">
+  <h2>Lesson 3: Frames and matrices</h2>
+  <p class="goal"><b>You'll write</b> the first half of <code>work/geometry.py</code>.<br><b>You'll learn</b> the language every robot arm, drone and 3D game uses to say where things are.</p>
+  <h3>Whose left?</h3>
+  <p>"30 cm in front of the camera" and "30 cm in front of the base" are different places. Each part of the robot has its own <dfn>frame</dfn>: an origin and three axes attached to it. Robotics is largely the art of translating between frames.</p>
+  <p>Our world frame has +x to the lamp's left, z up, and the lamp facing <b>−y</b>. Watch that minus sign, because it causes more bugs than anything else in this lesson.</p>
+  <h3>One matrix, one move</h3>
+  <p>A <dfn>matrix</dfn> is a grid of numbers that turns one point into another. Turning by θ about the z axis:</p>
+  <div class="eq">x' = x·cos θ − y·sin θ
+y' = x·sin θ + y·cos θ
+z' = z</div>
+  <p>To include sliding as well, add a fourth number to each point that is always 1. Then one 4×4 matrix can hold a rotation (top left) and a slide (right column):</p>
+  <div class="eq">rot_z(θ) =  cos θ  −sin θ   0   0        move(a,b,c) =  1  0  0  a
+            sin θ   cos θ   0   0                       0  1  0  b
+              0       0     1   0                       0  0  1  c
+              0       0     0   1                       0  0  0  1</div>
+  <p>In Python, <code>T @ p</code> applies matrix T to point p, and <code>A @ B</code> combines two moves into one matrix.</p>
+  <p>Each number in the answer is a row of the matrix times the point, added up. Turn (2, 1) by 90°, where cos = 0 and sin = 1:</p>
+  <div class="eq">| 0  −1 |   | 2 |     | 0·2 + (−1)·1 |     | −1 |
+| 1   0 | · | 1 |  =  | 1·2 +   0 ·1 |  =  |  2 |</div>
+  <p>Draw both points on squared paper: it's a quarter turn. Multiplying two matrices does the same thing to each column of the second one.</p>
+  <h3>NumPy in five minutes</h3>
+  <p><dfn>NumPy</dfn> is Python's library for grids of numbers, called arrays. Type these lines one at a time into <code>python</code>, and guess each answer first:</p>
+  <pre class="run">import numpy as np
+A = np.array([[1, 2, 3], [4, 5, 6]])
+print(A.shape)       # (rows, columns)
+print(A[1, 2])       # row 1, column 2, counting from 0
+print(A[:, 0])       # ":" means all: every row of column 0
+print(A[:1, 1:])     # row 0 only, and columns from 1 on
+print(A * 10)        # sums happen to every number at once
+print(A > 2)         # so do questions: this is a "mask"
+print(A.T)           # swap rows and columns
+print(np.array([[0, -1], [1, 0]]) @ (2, 1))   # matrix times point</pre>
+  <h3>Order matters</h3>
+  <p>Read a chain from <b>left to right</b> as instructions to a walker: "turn, then step forward <em>in your new direction</em>". Turn left then walk isn't the same as walk then turn left.</p>
+  <div class="work"><h4>Worked example</h4>
+    <p>Take the point (0, 0, 1), 1 m up, and apply <code>rot_x(90)</code>. The rows of rot_x give y' = y·cos θ − z·sin θ = −1 and z' = y·sin θ + z·cos θ = 0. So "up" becomes <b>(0, −1, 0)</b>, which is forward for our lamp. That's why a positive shoulder angle leans the arm forward.</p></div>
+  <h3>The lamp as a chain</h3>
+  <p>Start at the desk and walk along the arm, writing down each move:</p>
+  <div class="eq">lower  = rot_z(yaw) · move(0, 0, 0.117) · rot_x(shoulder)
+upper  = lower · move(0, 0, 0.105) · rot_x(elbow)
+neck   = the same again, with the nod joint</div>
+  <p>You finish the chain. The head and camera steps are described in the docstring of <code>frames</code>. The last frame is the camera's, and it follows the usual convention for cameras: <b>x right, y down, z forward</b>, matching the way pixels are counted.</p>
+  <h3>Write it</h3>
+  <p>In <code>work/geometry.py</code>: <code>rot_x</code>, <code>rot_z</code>, <code>move</code> and <code>frames</code>.</p>
+  <pre class="cmd">python check.py 3</pre>
+  <details><summary>Hint: reading a frame</summary><p>For a frame T, <code>T[:3, 3]</code> is where its origin is in the world. <code>T[:3, 0]</code>, <code>T[:3, 1]</code> and <code>T[:3, 2]</code> are the directions of its x, y and z axes. Print them for all-zero angles and see if they make sense.</p></details>
+  <h3>Experiment: does it match a drawing?</h3>
+  <pre class="run">from tools import chart
+from geometry import frames
+
+for q in ((0, -21, 62, -32), (0, 5, 85, -15)):
+    F = frames(*q)
+    side = [(0, 0)] + [(-F[k][1, 3], F[k][2, 3]) for k in ("lower", "upper", "neck", "camera")]
+    print([(round(float(a), 3), round(float(b), 3)) for a, b in side])
+    chart(f"arm{q[1]}", "forward (m)", "height (m)", arm=side)</pre>
+  <details><summary>What you should see</summary><p>Two stick figures of the lamp from the side. In the first, the neck is 0.031 m forward and 0.294 m up, and the camera 0.130 m forward and 0.318 m up. Compare with the live drawing in <a href="engineer.html#c2">Where is the head?</a>, using the same angles.</p></details>
+  <h3>Find the bug</h3>
+  <pre>upper = lower @ rot_x(elbow) @ move(0, 0, ARM)</pre>
+  <details><summary>Answer</summary><p>It bends before walking along the lower arm, so the elbow joint ends up at the bottom of the arm. It's sneaky: with elbow = 0 the result is perfect. Always test with every angle different and none of them zero.</p></details>
+  <h3>Explain it</h3>
+  <details><summary>You have the camera frame T. How do you turn a world point into camera coordinates?</summary><p>Undo T: <code>np.linalg.inv(T) @ (x, y, z, 1)</code>. T goes from camera to world, so its inverse goes from world to camera.</p></details>
+  <details><summary>Why does the yaw rotation come first in the chain?</summary><p>The yaw motor sits at the bottom and carries everything else. When it turns, every later part must turn with it. Parts closer to the base appear further left.</p></details>
+</section>
+
+<section id="l4" data-name="Reaching a target">
+  <h2>Lesson 4: Reaching a target</h2>
+  <p class="goal"><b>You'll write</b> the rest of <code>work/geometry.py</code>.<br><b>You'll learn</b> three ways to solve a problem backwards: by formula, by slope and by halving.</p>
+  <h3>Way 1: a formula</h3>
+  <p>Both arm parts have length L, so the shoulder, elbow and neck joint make an isosceles triangle. With d as the distance from shoulder to neck, the cosine rule gives the elbow bend, and symmetry gives the shoulder:</p>
+  <div class="eq">cos(elbow) = (d² − 2L²) / (2L²)
+shoulder   = atan2(forward, height − 0.117) − elbow/2</div>
+  <p>Fast and exact, but it only exists for simple arms.</p>
+  <h3>Way 2: follow the slope</h3>
+  <p>Here's a method that works for <em>any</em> arm. Start with just one joint: a 105 mm arm at 20° from vertical reaches 105·sin 20° = 35.9 mm. You want 50 mm.</p>
+  <ol>
+    <li>Nudge the angle and measure the slope: about 1.72 mm per degree.</li>
+    <li>You're 14.1 mm short, so turn 14.1 ÷ 1.72 = 8.2° more. Now you're at 28.2° and reach 49.6 mm.</li>
+    <li>Do it again: slope 1.62, 0.4 mm short, turn 0.26° more. You're at 28.44°, and done.</li>
+  </ol>
+  <p>The arc isn't a straight line, so one step doesn't land exactly. But each step gets much closer. With several joints, the idea is the same and only the bookkeeping grows. Ask: "if I turn joint j a tiny bit, which way does the head move?" Put the answers in the columns of a matrix called the <dfn>Jacobian</dfn>, J. For small moves:</p>
+  <div class="eq">change in position ≈ J · change in angles</div>
+  <p>You can measure J without calculus: nudge each angle up and down by a tiny ε and see how the output changes. Then turn the equation around to ask which angles would close the gap, take that step, and repeat. That's Newton's method, in several dimensions.</p>
+  <p>There's a catch. When the arm is perfectly straight, no joint can move the head directly outward. J loses a direction, and dividing by it gives enormous angles. This is a <dfn>singularity</dfn>. The cure is <dfn>damping</dfn>, which trades a little accuracy for steps that stay sensible:</p>
+  <div class="eq">Δq = Jᵀ (J·Jᵀ + λ²·I)⁻¹ · (target − now)</div>
+  <p>Three new symbols. Jᵀ is the <dfn>transpose</dfn>, rows and columns swapped (<code>J.T</code>). I is the <dfn>identity</dfn>, the matrix version of the number 1 (<code>np.eye(2)</code>). And ⁻¹ is the <dfn>inverse</dfn>, the matrix version of dividing. If J were a single number and λ were 0, the whole formula would become (target − now) ÷ J, exactly the step you just did by hand. You don't have to derive this one. Use it, and see what each part does by changing λ.</p>
+  <div class="work"><h4>Worked example: a Jacobian by geometry</h4>
+    <p>Shoulder 0°, elbow 60°. The neck is 90.9 mm forward of the shoulder and 157.5 mm above it. For a tiny turn of the shoulder, the neck moves at a right angle to the line joining them: forward at <b>157.5 mm</b> per radian (its height) and down at <b>90.9 mm</b> per radian (its reach). Per degree, divide by 57.3: <b>2.75 mm</b> forward and <b>1.59 mm</b> down. Your numeric Jacobian should agree.</p></div>
+  <h3>Way 3: halve the gap</h3>
+  <p>To <em>look at</em> a ball, the camera must point along the line to it. But moving the head to point also moves the camera, which changes the line. There's no neat formula for this one. Instead, guess a look-down angle and ask whether the ball is above or below where you're pointing. That tells you which half of the range the answer is in. Throw away the other half and repeat. Twenty halvings cut a 95° range to about 0.0001°. This is <dfn>bisection</dfn>.</p>
+  <h3>Write it</h3>
+  <p><code>ik</code>, <code>jacobian</code>, <code>solve</code> and <code>look_at</code>. The function <code>pose(pitch)</code> is given: it's Lumo's own rule for sharing one look-down angle between three joints.</p>
+  <pre class="cmd">python check.py 4</pre>
+  <details><summary>Hint: solve()</summary><p>Don't compute the inverse. <code>np.linalg.solve(A, b)</code> gives A⁻¹·b, faster and more accurately. The size of the identity matrix is the number of <em>targets</em>, not joints.</p></details>
+  <details><summary>Hint: look_at()</summary><p>Use yaw = 0 while you search, and treat the ball's distance from the lamp's axis, √(x² + y²), as "forward". The true look-down angle from a camera at (forward c, height h) is atan2(h − z, distance − c). Yaw is separate, because the lamp faces −y: atan2(x, −y).</p></details>
+  <h3>Experiment: meet a singularity</h3>
+  <pre class="run">import numpy as np
+from tools import chart
+from geometry import frames, jacobian
+
+def neck(q):
+    T = frames(0, *q, -30)["neck"]
+    return np.array([-T[1, 3], T[2, 3]]) * 1000
+
+print(jacobian(neck, (0, 60)).round(2))
+chart("singular", "elbow (degrees)", "how invertible J is", J=[(e, abs(np.linalg.det(jacobian(neck, (0, e))))) for e in range(0, 91)])</pre>
+  <details><summary>What you should see</summary><p>The matrix is [[2.75, 0.92], [−1.59, −1.59]], in mm per degree. The first column matches the worked example. The curve (the size of the <dfn>determinant</dfn>) falls to exactly 0 at elbow = 0, where the arm is straight. Lumo's elbow can't go below 30°, so its joint limits keep it away from the singularity.</p></details>
+  <h3>Explain it</h3>
+  <details><summary>The elbow could also bend the other way and reach the same point. Where did that answer go?</summary><p>acos always returns a positive angle, so the formula picks one of two mirror-image answers. Our elbow only bends one way (30° to 85°), so the other is impossible anyway. On other arms you have to choose, usually the one closest to where the arm is now.</p></details>
+  <details><summary>What does your iterative solver do with a target it can't reach?</summary><p>It ends up somewhere on the edge of what's possible and never reports a problem. So always check the remaining gap afterwards: <code>f(q)</code> against the target. An answer isn't the same as a solution.</p></details>
+  <details><summary>Challenge: when is the formula better, and when is the slope method?</summary><p>The formula: simple arms, tight time limits, and when you need to know for certain that no answer exists. The slope method: arms with many joints, odd shapes, or extra goals such as "stay far from the limits".</p></details>
+</section>
+
+<section id="l5" data-name="Forces and energy">
+  <h2>Lesson 5: Forces and energy</h2>
+  <p class="goal"><b>You'll write</b> <code>work/statics.py</code>.<br><b>You'll learn</b> how to calculate the load on every motor, then cancel it.</p>
+  <h3>Let energy do the work</h3>
+  <p>You could draw every weight and add up every sideways distance for every joint. There's a neater way. Lifting costs energy: U = Σ m·g·height. If turning a joint by a tiny angle raises the energy by a tiny amount, the motor has to supply it. So:</p>
+  <div class="eq">torque needed at joint j = slope of U as joint j turns = ∂U/∂qⱼ</div>
+  <p>(∂ just means "slope when only this one changes".) You already have a function that measures slopes: <code>jacobian</code>. And <code>frames</code> gives every height. The whole calculation is three lines, and it would work for an arm with 50 joints.</p>
+  <div class="work"><h4>Worked example: a slope by hand</h4>
+    <p>A 0.5 kg mass on a 0.2 m arm, 30° from upright. U = 0.5 × 9.81 × 0.2 × cos 30° = 0.8496 J. At 31° it's 0.8409 J.</p>
+    <p>The slope is (0.8409 − 0.8496) ÷ 0.01745 rad ≈ <b>−0.50 N·m</b>. Lesson 1's formula says gravity pulls with 0.5 × 9.81 × 0.2 × sin 30° = +0.49, so the motor must supply −0.49. They agree, and a smaller nudge agrees better.</p></div>
+  <h3>Pushes work too</h3>
+  <p>The same trick gives one of the most useful equations in robotics. If something pushes on the camera with force F, the torque it puts on each joint is:</p>
+  <div class="eq">τ = Jᵀ · F</div>
+  <p>The same J that says how joints move the head also says how the head loads the joints.</p>
+  <div class="work"><h4>Worked example</h4>
+    <p>In the reading pose (0°, 75°, −20°) the camera is 187 mm in front of the shoulder. Hang 1 N on it (about 102 g). Torque at the shoulder = 1 × 0.187 = <b>0.187 N·m</b>. Your <code>push_torque</code> should agree to three decimals, without being told about sideways distances at all.</p></div>
+  <h3>Aim off to hit the target</h3>
+  <p>From Lesson 2, a spring-like motor droops by load ÷ kp. You can now calculate the load <em>before</em> moving, so shift the goal by exactly that amount and let the droop carry the arm to where you wanted it. Acting on a prediction instead of waiting for an error is called <dfn>feedforward</dfn>. Good robots use both: feedforward for what they can predict, feedback for what they can't.</p>
+  <h3>When does it fall over?</h3>
+  <p>Push the head forward with force F at height h, and the lamp wants to turn about the front edge of its base. Your push tips it with torque F·h. Its weight, acting at the <dfn>center of mass</dfn>, holds it down with m·g times the sideways distance to that edge. It starts to tip when the two are equal:</p>
+  <div class="eq">F·h = m·g·(edge − center of mass)</div>
+  <p>Rearrange that for F, and you have <code>tip_force</code>.</p>
+  <h3>Write it</h3>
+  <p>The <code>PARTS</code> table lists every mass and the frame it rides on. Mind the units: this file works in radians, while <code>frames</code> takes degrees.</p>
+  <pre class="cmd">python check.py 5</pre>
+  <details><summary>Hint: signs</summary><p>Leaning forward makes these angles larger and the parts lower, so U falls and the slope is negative. The motor must therefore push in the negative direction. A spring only pushes that way if its goal is <em>below</em> the angle you want.</p></details>
+  <h3>Experiment: the worst pose</h3>
+  <p>The shoulder motor may use up to 1.03 N·m. Which pose allowed by the joint limits needs the most? Guess first.</p>
+  <pre class="run">import numpy as np
+import tools
+from statics import holding_torque
+
+poses = [(s, e, n) for s in range(-30, 6, 5) for e in range(30, 86, 5) for n in range(-80, -14, 5)]
+worst = max(poses, key=lambda q: abs(holding_torque(np.radians(q))[0]))
+for q in (worst, (0, 75, -20), (-30, 45, -20)):
+    print(q, holding_torque(np.radians(q)).round(2))</pre>
+  <details><summary>What you should see</summary><p>The worst is (5°, 85°, −50°): 0.91 N·m, or 88% of what the motor may use. In the reading pose it needs 0.82, about 80% of the limit. In the last pose the shoulder needs almost nothing, because the arm's weight is balanced over it. Good designers look for poses like that one.</p></details>
+  <h3>Explain it</h3>
+  <details><summary>In the reading pose, the shoulder and elbow need exactly the same torque. Coincidence?</summary><p>No. With the shoulder at 0°, the lower arm is vertical, so the elbow is directly above the shoulder. Every weight is the same sideways distance from both, and the lower arm itself adds nothing.</p></details>
+  <details><summary>Your feedforward assumes a 324 g head. What if someone clips a 50 g toy to it?</summary><p>Feedforward keeps correcting for the old weight, and the arm droops by the extra load ÷ kp. The model is only as good as its numbers. An integral term would slowly fix it, or the robot could estimate the extra mass from the droop it measures. Try writing that!</p></details>
+  <details><summary>Challenge: how heavy can the head get before the shoulder fails in the worst pose?</summary><p>Copy <code>PARTS</code>, add mass to the head entry in a loop, and find where the shoulder passes 1.03 N·m. Then decide how much margin you'd want. Holding still at 100% leaves nothing for moving.</p></details>
+</section>
+
+<section id="l6" data-name="A real physics engine">
+  <h2>Lesson 6: A real physics engine</h2>
+  <p class="goal"><b>You'll write</b> <code>work/lamp.py</code>, the robot's body as code.<br><b>You'll learn</b> to use a professional simulator, and to check it against your own maths.</p>
+  <h3>From one joint to a robot</h3>
+  <p>Your Lesson 1 engine handles one joint. When several joints move together, each one's motion pushes on the others. <a href="https://mujoco.org">MuJoCo</a> is a free engine that solves all of this, and robotics labs use it to test robots before building them. You describe the robot in a file. Open <code>lamp.xml</code> and find these lines:</p>
+  <pre>&lt;body name="upper" pos="0 0 .105"&gt;
+  &lt;joint name="elbow" axis="1 0 0" range="30 85"/&gt;
+  &lt;geom type="box" size=".017 .015 .0525" pos="0 0 .0525" mass=".18"/&gt;</pre>
+  <p>You know all of this already. Bodies sit inside bodies, just like your chain of matrices: <code>pos</code> is a <code>move</code>, <code>axis="1 0 0"</code> is a <code>rot_x</code>, and the mass is a row in <code>PARTS</code>. (Box sizes are half-lengths, a common trap.) The motors are listed at the bottom, each with a torque limit (<code>forcerange</code>). Each one is a spring-damper, with <code>kp="20"</code> set near the top under <code>&lt;default&gt;</code>.</p>
+  <h3>The robot's contract</h3>
+  <p>Your class gives the rest of the program four simple calls: <code>move</code>, <code>step</code>, <code>angles</code> and <code>see</code>. The brain will never touch MuJoCo directly. If someone builds the real lamp, they write a new class with the same calls, and your brain runs unchanged. That's an <dfn>interface</dfn>, and it's how teams work on hardware and software at the same time.</p>
+  <p>Two safety rules live here, at the lowest level, so that no bug above can skip them: <b>clamp</b> every goal to the joint's limits, and <b>ramp</b> toward it at a safe speed.</p>
+  <h3>Write it</h3>
+  <p><code>angles</code>, <code>move</code> and <code>step</code>.</p>
+  <pre class="cmd">python check.py 6</pre>
+  <p>Look closely at two of these checks. <b>matches engine</b> compares the camera position from your Lesson 3 matrices with MuJoCo's own answer. <b>no droop</b> tests your Lesson 5 feedforward on a robot with real dynamics.</p>
+  <h3>Experiment: does the theory hold?</h3>
+  <p>Before you run it, work out the droop you expect at the shoulder from 0.82 N·m and kp = 20.</p>
+  <pre class="run">from tools import chart
+from lamp import Lamp
+from statics import feedforward
+
+goal = {"yaw": 0, "shoulder": 0, "elbow": 75, "nod": -20}
+traces = {}
+for name, g in {"plain": goal, "feedforward": feedforward(goal, 20)}.items():
+    lamp, trace = Lamp(), []
+    lamp.move(**g)
+    for i in range(1000):
+        lamp.step()
+        trace.append((lamp.d.time, lamp.angles()["shoulder"]))
+    traces[name] = trace
+    print(name, round(trace[-1][1], 3))
+chart("droop", "time (s)", "shoulder (degrees)", **traces)</pre>
+  <details><summary>What you should see</summary><p>Your prediction: 0.82 ÷ 20 = 0.041 rad = 2.35°. The simulator says 2.45°. Close, but not equal, and the difference has a reason. Once the arm droops, it's in a slightly different pose, where gravity pulls a little harder. With feedforward the error is about 0.01°.</p></details>
+  <h3>Experiment: change the robot</h3>
+  <p>Copy <code>lamp.xml</code> somewhere safe, then change one thing at a time: <code>kv</code> from 0.7 to 0.1, the head's mass from .324 to .6, or <code>timestep</code> from 0.002 to 0.02. Predict, run, explain. Look at the whole curve and not only the final number: with a lower <code>kv</code>, the arm wobbles on the way but ends up in the same place. Then put the original back.</p>
+  <h3>Explain it</h3>
+  <details><summary>Your matrices agree with MuJoCo to within 0.00001 m. What does that prove, and what doesn't it?</summary><p>It proves that your geometry and the file describe the same shape. It says nothing about whether that shape matches a real lamp. Two calculations that share a wrong measurement will agree perfectly.</p></details>
+  <details><summary>Name three things a real lamp would do that this simulator doesn't.</summary><p>For example: gears with play, motors that heat up and weaken, cables that pull, sensors with noise, plastic that bends, messages that arrive late. The difference is called the <dfn>sim-to-real gap</dfn>, and closing it is a research field of its own.</p></details>
+</section>
+
+<section id="l7" data-name="Seeing">
+  <h2>Lesson 7: Seeing</h2>
+  <p class="goal"><b>You'll write</b> <code>work/vision.py</code>.<br><b>You'll learn</b> to go from 19,200 pixels to one position in metres, and to set thresholds from data.</p>
+  <h3>Step 1: which pixels are green?</h3>
+  <p>Compare colors by ratio, not by amount. In shadow, red, green and blue all fall together, so "green is more than 1.6 times red" still holds.</p>
+  <h3>Step 2: which pixels belong together?</h3>
+  <p>A mask is only a scatter of True values. Group the ones that touch: pick any unvisited pixel, add its neighbors, then <em>their</em> neighbors, until there are no more. This is <dfn>flood fill</dfn>, the paint-bucket tool, and it's a graph search. Use a list as a stack rather than a function that calls itself. A big blob would hit Python's recursion limit.</p>
+  <h3>Step 3: is it a ball?</h3>
+  <p>The obvious test: a circle fills π/4 ≈ 79% of the box around it, and a square fills 100%. We tried that first, and <b>it failed</b>. A rectangle turned at an angle can fill 78% of its box too, so our lamp fell in love with a green box.</p>
+  <p>The problem is that the box doesn't turn with the shape. We need a measurement that doesn't change when the shape rotates, called a <dfn>rotation-invariant</dfn> one. Draw a circle with the same area and the same middle as the blob, and count the pixels inside it. For a circle that's nearly all of them. For a square it's about 91%, whichever way it's turned.</p>
+  <h3>Step 4: where is it in space?</h3>
+  <p>In a <dfn>pinhole camera</dfn>, similar triangles connect pixels to metres. The <dfn>focal length</dfn> f, in pixels, comes from the field of view:</p>
+  <div class="eq">f = (picture height / 2) / tan(field of view / 2)
+depth = f · real diameter / diameter in pixels
+right = (column − middle) / f · depth</div>
+  <div class="work"><h4>Worked example</h4>
+    <p>f = 60 ÷ tan 30° = <b>103.9 pixels</b>. A 66 mm ball that looks 20 pixels wide is 103.9 × 0.066 ÷ 20 = <b>0.343 m</b> away.</p>
+    <p>What if you measured 19 or 21 pixels? You'd get 0.361 m or 0.327 m. One pixel of error costs almost 2 cm, and depth is the shakiest number you'll get from one camera. Remember this for Lesson 8.</p></div>
+  <h3>Write it</h3>
+  <p>Seven functions, in order. One more rule, <code>is_whole</code>: a blob touching the edge of the picture may be cut off, so you can't trust its shape <em>or</em> its size.</p>
+  <pre class="cmd">python check.py 7</pre>
+  <details><summary>Hint: roundness()</summary><p>A circle with area A has radius² = A/π. So a pixel is inside if its squared distance from the middle is at most A/π. You don't need any square roots.</p></details>
+  <details><summary>Hint: rows and columns</summary><p>Arrays are indexed <code>[row, column]</code>, which is [y, x]. Positions are usually given as (x, y). Swapping them is the classic vision bug, and it's invisible if you only test objects on the diagonal.</p></details>
+  <h3>Experiment: choose a threshold from data</h3>
+  <p>Where should the line between "ball" and "not a ball" go? Don't guess. Measure both groups.</p>
+  <pre class="run">import numpy as np
+import tools
+from check import paint
+from vision import blobs, green_mask, roundness
+
+def turned(w, h, degrees):
+    y, x = np.mgrid[:120, :160]
+    a = np.radians(degrees)
+    u, v = (x - 80) * np.cos(a) + (y - 60) * np.sin(a), (y - 60) * np.cos(a) - (x - 80) * np.sin(a)
+    return (abs(u) <= w) & (abs(v) <= h)
+
+balls = [roundness(blobs(green_mask(paint(("ball", 80.3, 60.6, r, r))))[0]) for r in range(4, 30)]
+boxes = [roundness(blobs(turned(14, h, d))[0]) for h in (10, 14, 18) for d in range(0, 90, 5)]
+print("balls", round(min(balls), 3), "to", round(max(balls), 3))
+print("boxes", round(min(boxes), 3), "to", round(max(boxes), 3))</pre>
+  <details><summary>What you should see</summary><p>These perfect drawings give 0.99 or higher for balls, and 0.85 to 0.92 for boxes. In the simulator, where the picture has perspective and shading, we measured the ball at 0.94 or higher and the box at 0.88 or lower. That's why <code>ROUND</code> is .92. When the two groups <em>overlap</em>, no threshold can save you: you need a better measurement.</p></details>
+  <h3>Explain it</h3>
+  <details><summary>Someone holds up a green apple. What does your robot do?</summary><p>It follows it. An apple is round and green, and that's all the code knows about balls. If it matters, you need another cue, such as texture or motion, or a trained neural network. Those make mistakes too, just less predictable ones.</p></details>
+  <details><summary>Why is depth from a farther ball even less certain?</summary><p>Depth = f·D/d. The farther the ball, the smaller d is, and one pixel is a larger part of it. At 20 pixels, one pixel changes depth by about 5%. At 10 pixels, by about 10%, and of a bigger distance.</p></details>
+</section>
+
+<section id="l8" data-name="Tracking and predicting">
+  <h2>Lesson 8: Tracking and predicting</h2>
+  <p class="goal"><b>You'll write</b> <code>work/tracking.py</code>.<br><b>You'll learn</b> to combine shaky measurements with a model of how things move.</p>
+  <h3>The simple way, and its limit</h3>
+  <p>The simplest tracker says: "the ball is right of the middle, so turn right a bit". Lumo's first brain does exactly this, and for slow balls it's fine. But it's always chasing. It only moves <em>after</em> it sees an error, so it can never catch a ball that keeps moving.</p>
+  <h3>Think in the world, not in the picture</h3>
+  <p>You can do better, because you have all the pieces. Vision gives the ball's position relative to the camera. The joint angles give the camera's position in the world. Multiply:</p>
+  <div class="eq">ball in world = camera frame · ball in camera</div>
+  <p>Now it no longer matters that the camera itself is moving. A still ball has a constant position even while the head swings around. Use the <em>measured</em> angles from the moment the picture was taken, not the goal angles.</p>
+  <h3>The alpha-beta filter</h3>
+  <p>Each measurement is a bit wrong. Averaging many would smooth it, but averages are out of date. The way out is to <b>predict, then correct</b>:</p>
+  <div class="eq">predict:   x ← x + v·dt
+surprise:  r = measured − x
+correct:   x ← x + α·r
+           v ← v + β·r/dt</div>
+  <p>The surprise is what the measurement tells you that you didn't already expect. α says how much to trust it for position, and β for speed. The famous <dfn>Kalman filter</dfn>, used in phones, planes and spacecraft, has this same shape. It just works out the best α and β as it goes.</p>
+  <div class="work"><h4>Worked example</h4>
+    <p>α = 0.5, β = 0.1, dt = 0.1. The estimate is x = 1, v = 0. You measure 2.</p>
+    <p>Predict: x = 1 + 0 = 1. Surprise: r = 1. Correct: x = 1 + 0.5 = <b>1.5</b>, v = 0 + 0.1 × 1 ÷ 0.1 = <b>1</b>. Half a second ahead: 1.5 + 1 × 0.5 = <b>2</b>.</p></div>
+  <h3>Write it</h3>
+  <pre class="cmd">python check.py 8</pre>
+  <h3>Experiment: trust too much, trust too little</h3>
+  <p>A ball swings from side to side while the measurements have 10 mm of random error. Find the best α and β. Which direction is worse to get wrong?</p>
+  <pre class="run">from math import pi, sin
+import numpy as np
+import tools
+from tracking import AlphaBeta
+
+for alpha, beta in ((1, 0), (.8, .4), (.5, .15), (.2, .02)):
+    rng, f, errors = np.random.default_rng(1), AlphaBeta(alpha, beta), []
+    for i in range(400):
+        true = .2 * sin(2 * pi * i * .05 / 3)
+        f.update((true + rng.normal(0, .01),), .05)
+        errors.append(f.x[0] - true)
+    print(alpha, beta, round(1000 * np.sqrt(np.mean(np.square(errors[50:]))), 1), "mm")</pre>
+  <details><summary>What you should see</summary><p>α = 1, β = 0 believes every measurement and has 9.2 mm of error. (0.5, 0.15) gets 7.0 mm, about a quarter less. (0.2, 0.02) is a disaster at 54 mm. It's so sure of itself that it falls far behind a ball that keeps changing direction. Smoothing always costs delay. Try a slower ball, and the balance shifts.</p></details>
+  <h3>Explain it</h3>
+  <details><summary>Someone hides the ball for half a second. What should the filter do?</summary><p>Predict without correcting, so the estimate glides on at the last known speed. After a while the guess is worthless, so give up and search. How long to wait is a design decision, and you'll make it in Lesson 10.</p></details>
+  <details><summary>Your camera is mounted 3° crooked. What happens to a still ball as the head turns?</summary><p>Its calculated world position drifts as the head moves, although the ball is still. That's a useful symptom: if still things move when you do, your calibration is off. Robots use exactly this effect to measure their own mounting errors.</p></details>
+</section>
+
+<section id="l9" data-name="Code you can trust">
+  <h2>Lesson 9: Code you can trust</h2>
+  <p class="goal"><b>You'll write</b> <code>work/safety.py</code>.<br><b>You'll learn</b> to write code that stays safe when its input is damaged, late, or strange.</p>
+  <h3>Damaged: checksums</h3>
+  <p>All the motors share one wire, and motors make electrical noise. So every message carries a <dfn>checksum</dfn>, a number calculated from the rest of the message. The receiver repeats the calculation and ignores the message if it doesn't match. For the family of servos Lumo is designed around, a "move" message is nine bytes:</p>
+  <div class="eq">FF FF   ID   05   03   2A   LOW  HIGH   CHECKSUM
+start   who  size write where  position   ~(sum) &amp; FF</div>
+  <p>Positions go up to 4095 and a byte only holds 0 to 255, so the position is split: <code>pos &amp; 0xFF</code> is the low byte and <code>pos &gt;&gt; 8</code> the high one. You can play with this in <a href="engineer.html#c6">Bits on the wire</a>.</p>
+  <p>These work on a number's bits. <code>0xFF</code> is 255, eight 1s in a row. <code>a &amp; b</code> keeps only the bits that are 1 in both, so <code>&amp; 0xFF</code> keeps the lowest eight. <code>a &gt;&gt; 8</code> slides every bit 8 places right, which is dividing by 256 and dropping the remainder. <code>~a</code> flips every bit. Try <code>1707 &amp; 0xFF</code> and <code>1707 &gt;&gt; 8</code> in Python.</p>
+  <div class="work"><h4>Worked example</h4>
+    <p>Motor 4 to −30°. Position = 2048 − 30 × 4096 ÷ 360 = 1706.67, rounded to <b>1707</b> = 6 × 256 + 171, so LOW = AB and HIGH = 06.</p>
+    <p>Sum = 4 + 5 + 3 + 42 + 171 + 6 = 231. Flip the bits: 255 − 231 = <b>24</b> = 18 in hex. Message: FF FF 04 05 03 2A AB 06 18.</p></div>
+  <h3>Strange: never trust outside text</h3>
+  <p>Lumo's voice uses a language model, an AI that writes text. Usually it writes what you asked for. Sometimes it doesn't. Your parser must survive <em>anything</em>: broken JSON, lists where you expected words, invented commands. List what's allowed and refuse everything else. Don't try to list what's forbidden, because you'll never finish.</p>
+  <p>A good reply looks like this: <code>{"action": "read", "say": "Here is your light."}</code>. That's <dfn>JSON</dfn>, a text format for data, and <code>json.loads(text)</code> turns it into a dictionary. The AI may chat before or after it, so first cut out everything from the first <code>{</code> to the last <code>}</code>. You can use <code>text.find</code> and <code>text.rfind</code>, or the pattern <code>re.search(r"\{.*\}", text, re.S)</code>.</p>
+  <h3>Late: tickets and watchdogs</h3>
+  <p>The AI can take seconds. If someone says "stop" in the meantime, its answer must be thrown away. So each question gets a <b>ticket</b>, and a stop cancels every ticket handed out so far.</p>
+  <p>And if the whole program freezes? A <dfn>watchdog</dfn> has to be "fed" regularly. If nobody feeds it for a while, it assumes the worst and acts, for example by cutting motor power. Real robots have one in separate hardware, because frozen software can't rescue itself.</p>
+  <h3>Write it</h3>
+  <pre class="cmd">python check.py 9</pre>
+  <h3>Experiment: attack your own code</h3>
+  <p>Throw 100,000 random messages at your parser, a technique called <dfn>fuzzing</dfn>. Then see how many damaged packets slip past the checksum.</p>
+  <pre class="run">import random
+import tools
+from safety import ACTIONS, packet, parse, read_packet
+
+random.seed(1)
+bits = ['{', '}', '"say"', '"action"', ':', ',', '"read"', '"explode"', '[', ']', 'null', '1', ' ', '"', 'hi']
+for _ in range(100_000):
+    say, action = parse("".join(random.choices(bits, k=random.randint(0, 12))))
+    assert isinstance(say, str) and action in ACTIONS
+
+good, missed = packet(4, -30), {1: 0, 2: 0}
+for flips in missed:
+    for _ in range(100_000):
+        p = bytearray(good)
+        for bit in random.sample(range(16, 72), flips):
+            p[bit // 8] ^= 1 << bit % 8
+        missed[flips] += read_packet(bytes(p)) is not None
+print(missed)</pre>
+  <details><summary>What you should see</summary><p>No single flip gets through, but about 5,500 of the 100,000 double flips do: more than 5%. One flipped bit is always caught. But if two flips cancel out in the sum, the damage is invisible. That's why networks and file formats use stronger checks such as <dfn>CRC</dfn>. If your parser crashed, congratulations: you found a bug before a user did.</p></details>
+  <h3>Explain it</h3>
+  <details><summary>Why does stop() add 1 to a counter instead of setting <code>cancelled = True</code>?</summary><p>With a flag, somebody has to reset it for the next question, and then a very late answer to an <em>old</em> question gets through. A number that only goes up can tell old from new for ever.</p></details>
+  <details><summary>What should the lamp do when the watchdog trips: freeze, park or cut the power?</summary><p>It depends on the robot. A drone that cuts power falls. This lamp's joint limits keep the arm above the desk without power (we checked that in the simulator), so cutting it is reasonable. Always ask: "what is the safe state?"</p></details>
+</section>
+
+<section id="l10" data-name="Your robot's brain">
+  <h2>Lesson 10: Your robot's brain</h2>
+  <p class="goal"><b>You'll write</b> <code>work/brain.py</code>.<br><b>You'll learn</b> what every engineer learns at this point: the parts all work, and the whole thing doesn't. Yet.</p>
+  <h3>The job</h3>
+  <p>Twenty times a second, <code>tick()</code> gets the time, a picture and the measured joint angles. It returns goal angles. You have every piece you need:</p>
+  <div class="eq">picture → find_ball → ball_in_camera → to_world → AlphaBeta
+                                                     ↓
+goal angles ← feedforward ← look_at ← where it will be soon</div>
+  <h3>The tests</h3>
+  <table>
+    <thead><tr><th>Test</th><th>What happens</th><th>Simple brain</th><th>Our solution</th><th>To pass</th></tr></thead>
+    <tbody>
+      <tr><td>still</td><td>the ball doesn't move</td><td>0.5°</td><td>0.1°</td><td>under 2°</td></tr>
+      <tr><td>swing</td><td>it swings from side to side</td><td>12.5°</td><td>3.2°</td><td>under 6°</td></tr>
+      <tr><td>loop</td><td>it moves in all three directions</td><td>9.2°</td><td>2.9°</td><td>under 6°</td></tr>
+      <tr><td>hide</td><td>it vanishes and reappears elsewhere</td><td>47.0°</td><td>7.9°</td><td>under 15°</td></tr>
+      <tr><td>decoy</td><td>a green box tries to fool you</td><td>27.5°</td><td>3.7°</td><td>under 10°</td></tr>
+    </tbody>
+  </table>
+  <p>The number is the average angle between where the camera points and where the ball really is, after the first second. The simple brain is the "turn right a bit" rule from Lesson 8.</p>
+  <div id="f-swing"></div>
+  <h3>A path through it</h3>
+  <ol>
+    <li><b>Make it run.</b> Return <code>pose(20)</code> with yaw 0, whatever the picture shows. Check that <code>python score.py</code> gives numbers.</li>
+    <li><b>Look.</b> Find the ball and look at it, with no filter yet. "Still" should drop to about 6°. It won't pass, because gravity pulls the arm down.</li>
+    <li><b>Gravity.</b> Pass your goal through <code>feedforward(goal, 20)</code>, using the motors' own kp. "Still" should fall to about 0.1°.</li>
+    <li><b>Hide.</b> If there's no ball, search. If it's only been gone for a moment, keep going. At the start of "hide", the ball isn't in view at all, so you must turn to find it.</li>
+    <li><b>Swing and loop.</b> Add the filter, then aim slightly ahead.</li>
+    <li><b>Decoy.</b> If Lesson 7 is right, this one should already work.</li>
+  </ol>
+  <pre class="cmd">python score.py
+python score.py --show swing
+python film.py swing
+python check.py 10</pre>
+  <p>Change <b>one thing at a time</b> and write down every score. When something fails, watch the film before you touch the code.</p>
+  <details><summary>Hint: what the brain must remember</summary>
+    <p>Set these up in <code>__init__</code>, then update them in every <code>tick</code>:</p>
+    <pre>self.t       # time of the last tick, so that dt = t - self.t
+self.seen    # when you last saw the ball, or None
+self.ball    # your AlphaBeta filter</pre>
+    <p>Then every tick is one of three cases: you <b>see it</b> (update the filter), you <b>just lost it</b> (predict), or it's <b>gone</b> (search). When the ball returns after a search, start a new filter, or the old speed will throw it off. On the very first tick dt is 0, so don't divide by it.</p></details>
+  <details><summary>Hint: a search that moves smoothly</summary><p>Use a sine wave of the time since you lost the ball: <code>30 * sin(2 * pi * since / 3)</code> swings yaw 30° each way every 3 seconds. Do the same for the look-down angle, with a different period, so that the two together cover the area.</p></details>
+  <details><summary>Hint: it's stuck at exactly the wrong angle</summary><p>Print the ball's calculated world position next to the true one (see <code>TESTS</code> in <code>score.py</code>). If they differ, the problem is in seeing. If they match, it's in moving. Cutting a problem in half like this beats staring at code.</p></details>
+  <details><summary>Hint: it finds the ball but takes for ever</summary><p>Film it. Our first search swept ±70° and spent seconds looking at empty air, for an average error of 35° on "hide". Sweeping ±35° cut that to 8°. The balls are never further round than that.</p></details>
+  <h3>Experiment: how far ahead?</h3>
+  <p>Try aiming 0, 0.1, 0.2 and 0.3 seconds ahead. Predict the shape of the graph first.</p>
+  <details><summary>What we measured</summary><p>On "swing": 6.7°, 3.2°, 5.0° and 9.2°. Zero is too little, because the motors need time to respond. Too much means acting on a guess about a future that doesn't happen, since the ball turns round. Without feedforward, "still" goes from 0.1° to 6.3°, just from gravity. Every piece you built is doing something you can measure.</p></details>
+  <h3>Beat us</h3>
+  <p>Our solution totals <b>17.8°</b>, and it isn't perfect. Some ideas, roughly in order of difficulty:</p>
+  <ul>
+    <li>Search first toward the side where the ball disappeared.</li>
+    <li>Tune α, β and the look-ahead with a program instead of by hand.</li>
+    <li>If a green blob touches the edge of the picture, turn that way to see all of it.</li>
+    <li>Add acceleration to the filter, so that it expects the ball to turn round.</li>
+    <li>Add your own test to <code>score.py</code>, one that breaks our solution. Then fix it.</li>
+  </ul>
+  <p class="note">Be careful with tuning. If you adjust your brain until it's perfect on these five tests, it may only have learned these five tests. Keep one test secret from yourself and look at it last.</p>
+  <h3>Explain it</h3>
+  <details><summary>Teach someone else how the lamp follows a ball, in two minutes, without notes.</summary><p>Try to include: why we work in world coordinates, what the filter adds, why we aim ahead, and what gravity does to the arm. Wherever you get stuck is the lesson to read again.</p></details>
+  <details><summary>Would you let this run on a real lamp next to a small child?</summary><p>Not yet. The simulator has no noise, no loose gears and no delays, and nobody has tested it for pinched fingers or a hard pull. Before real motors: test one joint at a time, at low speed and torque, with a hand on the power switch, and an adult doing the wiring.</p></details>
+  <h3>Where next?</h3>
+  <ul>
+    <li><b>Kalman filters:</b> let the maths choose α and β.</li>
+    <li><b>Inverse dynamics:</b> feedforward for moving, not only for holding still.</li>
+    <li><b>Reinforcement learning:</b> let the lamp learn its own controller in MuJoCo, and see if it beats yours.</li>
+    <li><b>Hardware:</b> one servo, one USB adapter, and your <code>packet()</code> function.</li>
+  </ul>
+</section>
+
+<div class="pager"></div>
+<footer><p>Want to play with the ideas first? <a href="engineer.html">Lumo for engineers</a> has live demos, and <a href="index.html">How Lumo works</a> needs no maths. This page saves and sends nothing about you.</p></footer>
+</main>
+</div>
+<script>
+const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+// Same limits, speeds and parked pose as lamp.py: [min, max, deg/s, parked]
+const minusF = (v, d = 1) => v.toFixed(d).replace("-", "−");
+const ticks = (a, b, n = 5) => { const raw = (b - a) / n, p = 10 ** Math.floor(Math.log10(raw)), s = [1, 2, 5, 10].find(k => k * p >= raw) * p, o = []; for (let v = Math.ceil(a / s) * s; v <= b + 1e-9; v += s) o.push(+v.toFixed(6)); return o; };
+// series: {name, cls: "s1" | "s2" | "ref", pts: [[x, y]...], dots}
+function plot(host, { x, y, xl, yl, series, label, bands = [], tip }) {
+  const W = 480, H = 270, L = 46, R = 12, T = 26, B = 40;
+  const X = v => L + (v - x[0]) / (x[1] - x[0]) * (W - L - R), Y = v => H - B - (clamp(v, y[0], y[1]) - y[0]) / (y[1] - y[0]) * (H - T - B);
+  const shown = series.filter(s => !s.dots), fmt = v => String(+v.toFixed(2)).replace("-", "−");
+  host.innerHTML = `<div class="legend">${series.map(s => `<span><i class="${s.cls}${s.dots ? " round" : ""}"></i>${s.name}</span>`).join("")}</div>
+    <svg class="plot" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">
+    ${bands.map(b => `<rect class="band" x="${X(b[0])}" y="${T}" width="${X(b[1]) - X(b[0])}" height="${H - T - B}"/>`).join("")}
+    ${ticks(...y).map(v => `<path class="grid" d="M${L} ${Y(v)}H${W - R}"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${fmt(v)}</text>`).join("")}
+    ${ticks(...x, 6).map(v => `<text x="${X(v)}" y="${H - B + 17}" text-anchor="middle">${fmt(v)}</text>`).join("")}
+    <text x="${L - 38}" y="14">${yl}</text><text x="${W - R}" y="${H - 5}" text-anchor="end">${xl}</text>
+    ${series.map(s => s.dots ? s.pts.map(p => `<circle class="dot ${s.cls}" cx="${X(p[0])}" cy="${Y(p[1])}" r="6"/>`).join("") : `<path class="line ${s.cls}" d="M${s.pts.map(p => X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("L")}"/>`).join("")}
+    <path class="cross" d=""/></svg><p class="read">${tip || "Move over the chart to read values."}</p>`;
+  const svg = $("svg", host), read = $(".read", host), rest = read.textContent;
+  svg.onpointermove = e => {
+    const b = svg.getBoundingClientRect(), vx = x[0] + ((e.clientX - b.left) / b.width * W - L) / (W - L - R) * (x[1] - x[0]);
+    if (vx < x[0] || vx > x[1]) return;
+    const near = pts => pts.reduce((a, p) => Math.abs(p[0] - vx) < Math.abs(a[0] - vx) ? p : a);
+    const dots = series.find(s => s.dots);
+    if (dots) {
+      const vy = y[0] + (H - B - (e.clientY - b.top) / b.height * H) / (H - T - B) * (y[1] - y[0]);
+      const p = dots.pts.reduce((a, q) => Math.hypot(q[0] - vx, q[1] - vy) < Math.hypot(a[0] - vx, a[1] - vy) ? q : a); read.textContent = p[2]; return;
+    }
+    $(".cross", svg).setAttribute("d", `M${X(vx)} ${T}V${H - B}`);
+    read.textContent = `${xl.split(" (")[0]} ${fmt(vx)}: ` + shown.map(s => `${s.name} ${fmt(near(s.pts)[1])}`).join(", ");
+  };
+  svg.onpointerleave = () => { $(".cross", svg).setAttribute("d", ""); read.textContent = rest; };
+}
+const DATA = {"energy":{"euler":[[0.0,-0.408],[0.2,-0.364],[0.4,-0.308],[0.6,-0.264],[0.8,-0.199],[1.0,-0.147],[1.2,-0.093],[1.4,-0.016],[1.6,0.033],[1.8,0.108],[2.0,0.18],[2.2,0.227],[2.4,0.325],[2.6,0.385],[2.8,0.427],[3.0,0.539],[3.2,0.593],[3.4,0.624],[3.6,0.718],[3.8,0.8],[4.0,0.816],[4.2,0.835],[4.4,0.963],[4.6,1.008],[4.8,1.006],[5.0,1.003],[5.2,1.005],[5.4,1.124],[5.6,1.181],[5.8,1.163],[6.0,1.173],[6.2,1.331],[6.4,1.317],[6.6,1.3],[6.8,1.46],[7.0,1.455],[7.2,1.433],[7.4,1.604],[7.6,1.574],[7.8,1.585],[8.0,1.736],[8.2,1.676],[8.4,1.802],[8.6,1.828],[8.8,1.804],[9.0,1.974],[9.2,1.898],[9.4,2.062],[9.6,2.031],[9.8,2.091]],"semi":[[0.0,-0.408],[0.2,-0.419],[0.4,-0.393],[0.6,-0.426],[0.8,-0.392],[1.0,-0.413],[1.2,-0.413],[1.4,-0.396],[1.6,-0.426],[1.8,-0.389],[2.0,-0.417],[2.2,-0.406],[2.4,-0.4],[2.6,-0.425],[2.8,-0.389],[3.0,-0.421],[3.2,-0.4],[3.4,-0.405],[3.6,-0.422],[3.8,-0.391],[4.0,-0.424],[4.2,-0.394],[4.4,-0.41],[4.6,-0.417],[4.8,-0.394],[5.0,-0.426],[5.2,-0.391],[5.4,-0.414],[5.6,-0.411],[5.8,-0.397],[6.0,-0.426],[6.2,-0.389],[6.4,-0.419],[6.6,-0.404],[6.8,-0.402],[7.0,-0.424],[7.2,-0.39],[7.4,-0.422],[7.6,-0.398],[7.8,-0.406],[8.0,-0.42],[8.2,-0.392],[8.4,-0.425],[8.6,-0.393],[8.8,-0.411],[9.0,-0.415],[9.2,-0.395],[9.4,-0.426],[9.6,-0.39],[9.8,-0.416]]},"kd":{"0.4":[[0.001,0.01],[0.013,0.868],[0.025,2.925],[0.037,5.905],[0.049,9.502],[0.061,13.402],[0.073,17.305],[0.085,20.948],[0.097,24.112],[0.109,26.639],[0.121,28.428],[0.133,29.443],[0.145,29.703],[0.157,29.276],[0.169,28.269],[0.181,26.816],[0.193,25.066],[0.205,23.171],[0.217,21.278],[0.229,19.512],[0.241,17.98],[0.253,16.76],[0.265,15.897],[0.277,15.41],[0.289,15.29],[0.301,15.503],[0.313,15.996],[0.325,16.704],[0.337,17.556],[0.349,18.476],[0.361,19.395],[0.373,20.25],[0.385,20.992],[0.397,21.582],[0.409,21.997],[0.421,22.231],[0.433,22.286],[0.445,22.18],[0.457,21.939],[0.469,21.594],[0.481,21.179],[0.493,20.732],[0.505,20.287],[0.517,19.872],[0.529,19.513],[0.541,19.228],[0.553,19.028],[0.565,18.916],[0.577,18.89],[0.589,18.943],[0.601,19.061],[0.613,19.229],[0.625,19.431],[0.637,19.648],[0.649,19.864],[0.661,20.065],[0.673,20.239],[0.685,20.377],[0.697,20.473],[0.709,20.527],[0.721,20.539],[0.733,20.512],[0.745,20.455],[0.757,20.373],[0.769,20.275],[0.781,20.169],[0.793,20.064],[0.805,19.967],[0.817,19.883],[0.829,19.816],[0.841,19.77],[0.853,19.744],[0.865,19.739],[0.877,19.752],[0.889,19.78],[0.901,19.82],[0.913,19.868],[0.925,19.919],[0.937,19.97],[0.949,20.017],[0.961,20.058],[0.973,20.09],[0.985,20.112],[0.997,20.124],[1.009,20.127],[1.021,20.12],[1.033,20.107],[1.045,20.087],[1.057,20.064],[1.069,20.039],[1.081,20.014],[1.093,19.991],[1.105,19.972],[1.117,19.956],[1.129,19.945],[1.141,19.94],[1.153,19.938],[1.165,19.942],[1.177,19.948],[1.189,19.958]],"1.79":[[0.001,0.01],[0.013,0.76],[0.025,2.277],[0.037,4.151],[0.049,6.125],[0.061,8.047],[0.073,9.83],[0.085,11.432],[0.097,12.839],[0.109,14.055],[0.121,15.092],[0.133,15.967],[0.145,16.699],[0.157,17.308],[0.169,17.811],[0.181,18.225],[0.193,18.564],[0.205,18.84],[0.217,19.065],[0.229,19.248],[0.241,19.395],[0.253,19.515],[0.265,19.611],[0.277,19.689],[0.289,19.751],[0.301,19.801],[0.313,19.841],[0.325,19.873],[0.337,19.899],[0.349,19.919],[0.361,19.936],[0.373,19.949],[0.385,19.959],[0.397,19.967],[0.409,19.974],[0.421,19.979],[0.433,19.984],[0.445,19.987],[0.457,19.99],[0.469,19.992],[0.481,19.993],[0.493,19.995],[0.505,19.996],[0.517,19.997],[0.529,19.997],[0.541,19.998],[0.553,19.998],[0.565,19.999],[0.577,19.999],[0.589,19.999],[0.601,19.999],[0.613,19.999],[0.625,20.0],[0.637,20.0],[0.649,20.0],[0.661,20.0],[0.673,20.0],[0.685,20.0],[0.697,20.0],[0.709,20.0],[0.721,20.0],[0.733,20.0],[0.745,20.0],[0.757,20.0],[0.769,20.0],[0.781,20.0],[0.793,20.0],[0.805,20.0],[0.817,20.0],[0.829,20.0],[0.841,20.0],[0.853,20.0],[0.865,20.0],[0.877,20.0],[0.889,20.0],[0.901,20.0],[0.913,20.0],[0.925,20.0],[0.937,20.0],[0.949,20.0],[0.961,20.0],[0.973,20.0],[0.985,20.0],[0.997,20.0],[1.009,20.0],[1.021,20.0],[1.033,20.0],[1.045,20.0],[1.057,20.0],[1.069,20.0],[1.081,20.0],[1.093,20.0],[1.105,20.0],[1.117,20.0],[1.129,20.0],[1.141,20.0],[1.153,20.0],[1.165,20.0],[1.177,20.0],[1.189,20.0]],"3.6":[[0.001,0.01],[0.013,0.646],[0.025,1.72],[0.037,2.887],[0.049,4.032],[0.061,5.118],[0.073,6.136],[0.085,7.087],[0.097,7.973],[0.109,8.799],[0.121,9.568],[0.133,10.284],[0.145,10.951],[0.157,11.573],[0.169,12.151],[0.181,12.69],[0.193,13.192],[0.205,13.66],[0.217,14.095],[0.229,14.501],[0.241,14.878],[0.253,15.23],[0.265,15.558],[0.277,15.863],[0.289,16.147],[0.301,16.411],[0.313,16.658],[0.325,16.887],[0.337,17.101],[0.349,17.3],[0.361,17.486],[0.373,17.658],[0.385,17.819],[0.397,17.969],[0.409,18.108],[0.421,18.238],[0.433,18.359],[0.445,18.472],[0.457,18.577],[0.469,18.674],[0.481,18.766],[0.493,18.85],[0.505,18.929],[0.517,19.003],[0.529,19.071],[0.541,19.135],[0.553,19.194],[0.565,19.25],[0.577,19.301],[0.589,19.349],[0.601,19.394],[0.613,19.436],[0.625,19.474],[0.637,19.51],[0.649,19.544],[0.661,19.575],[0.673,19.605],[0.685,19.632],[0.697,19.657],[0.709,19.681],[0.721,19.702],[0.733,19.723],[0.745,19.742],[0.757,19.76],[0.769,19.776],[0.781,19.792],[0.793,19.806],[0.805,19.819],[0.817,19.832],[0.829,19.843],[0.841,19.854],[0.853,19.864],[0.865,19.873],[0.877,19.882],[0.889,19.89],[0.901,19.898],[0.913,19.905],[0.925,19.911],[0.937,19.917],[0.949,19.923],[0.961,19.928],[0.973,19.933],[0.985,19.938],[0.997,19.942],[1.009,19.946],[1.021,19.95],[1.033,19.953],[1.045,19.956],[1.057,19.959],[1.069,19.962],[1.081,19.965],[1.093,19.967],[1.105,19.969],[1.117,19.972],[1.129,19.974],[1.141,19.975],[1.153,19.977],[1.165,19.979],[1.177,19.98],[1.189,19.981]]},"wind":{"PID":[[0.001,0.001],[0.036,0.601],[0.071,2.307],[0.106,5.118],[0.141,9.034],[0.176,14.056],[0.211,20.183],[0.246,27.416],[0.281,35.753],[0.316,44.18],[0.351,50.624],[0.386,54.936],[0.421,57.641],[0.456,59.269],[0.491,60.217],[0.526,60.749],[0.561,61.029],[0.596,61.162],[0.631,61.207],[0.666,61.203],[0.701,61.172],[0.736,61.126],[0.771,61.072],[0.806,61.017],[0.841,60.961],[0.876,60.906],[0.911,60.853],[0.946,60.803],[0.981,60.756],[1.016,60.711],[1.051,60.668],[1.086,60.628],[1.121,60.591],[1.156,60.555],[1.191,60.522],[1.226,60.491],[1.261,60.461],[1.296,60.434],[1.331,60.408],[1.366,60.383],[1.401,60.36],[1.436,60.339],[1.471,60.318],[1.506,60.299],[1.541,60.281],[1.576,60.264],[1.611,60.249],[1.646,60.234],[1.681,60.22],[1.716,60.206],[1.751,60.194],[1.786,60.182],[1.821,60.171],[1.856,60.161],[1.891,60.152],[1.926,60.142],[1.961,60.134],[1.996,60.126],[2.031,60.118],[2.066,60.111],[2.101,60.105],[2.136,60.098],[2.171,60.092],[2.206,60.087],[2.241,60.082],[2.276,60.077],[2.311,60.072],[2.346,60.068],[2.381,60.064],[2.416,60.06],[2.451,60.056],[2.486,60.053],[2.521,60.05],[2.556,60.047],[2.591,60.044],[2.626,60.041],[2.661,60.039],[2.696,60.037],[2.731,60.034],[2.766,60.032],[2.801,60.03],[2.836,60.029],[2.871,60.027],[2.906,60.025],[2.941,60.024],[2.976,60.022],[3.011,60.021],[3.046,60.02],[3.081,60.019],[3.116,60.017],[3.151,60.016],[3.186,60.015],[3.221,60.014],[3.256,60.014],[3.291,60.013],[3.326,60.012],[3.361,60.011],[3.396,60.011],[3.431,60.01],[3.466,60.009]],"Wind":[[0.001,0.001],[0.036,0.601],[0.071,2.307],[0.106,5.118],[0.141,9.034],[0.176,14.056],[0.211,20.183],[0.246,27.416],[0.281,35.754],[0.316,45.198],[0.351,55.678],[0.386,65.197],[0.421,72.231],[0.456,76.756],[0.491,78.797],[0.526,79.086],[0.561,78.623],[0.596,77.852],[0.631,76.966],[0.666,76.05],[0.701,75.145],[0.736,74.27],[0.771,73.433],[0.806,72.639],[0.841,71.888],[0.876,71.179],[0.911,70.51],[0.946,69.881],[0.981,69.289],[1.016,68.733],[1.051,68.209],[1.086,67.717],[1.121,67.254],[1.156,66.819],[1.191,66.41],[1.226,66.026],[1.261,65.664],[1.296,65.325],[1.331,65.005],[1.366,64.705],[1.401,64.423],[1.436,64.158],[1.471,63.908],[1.506,63.674],[1.541,63.453],[1.576,63.246],[1.611,63.052],[1.646,62.869],[1.681,62.696],[1.716,62.535],[1.751,62.383],[1.786,62.24],[1.821,62.105],[1.856,61.979],[1.891,61.86],[1.926,61.749],[1.961,61.644],[1.996,61.545],[2.031,61.453],[2.066,61.366],[2.101,61.284],[2.136,61.207],[2.171,61.134],[2.206,61.066],[2.241,61.002],[2.276,60.942],[2.311,60.886],[2.346,60.833],[2.381,60.783],[2.416,60.736],[2.451,60.692],[2.486,60.65],[2.521,60.611],[2.556,60.574],[2.591,60.54],[2.626,60.508],[2.661,60.477],[2.696,60.449],[2.731,60.422],[2.766,60.396],[2.801,60.373],[2.836,60.35],[2.871,60.329],[2.906,60.309],[2.941,60.291],[2.976,60.273],[3.011,60.257],[3.046,60.242],[3.081,60.227],[3.116,60.214],[3.151,60.201],[3.186,60.189],[3.221,60.177],[3.256,60.167],[3.291,60.157],[3.326,60.147],[3.361,60.138],[3.396,60.13],[3.431,60.122],[3.466,60.115]]},"swing":{"you":[[0.0,77.023],[0.1,65.712],[0.2,49.171],[0.3,30.293],[0.4,18.95],[0.5,6.116],[0.6,4.447],[0.7,0.716],[0.8,2.845],[0.9,4.094],[1.0,4.698],[1.1,4.937],[1.2,4.994],[1.3,4.918],[1.4,4.541],[1.5,3.772],[1.6,2.748],[1.7,1.545],[1.8,0.354],[1.9,0.783],[2.0,1.669],[2.1,2.344],[2.2,2.909],[2.3,3.433],[2.4,4.102],[2.5,4.478],[2.6,4.742],[2.7,4.917],[2.8,4.804],[2.9,4.446],[3.0,3.712],[3.1,2.659],[3.2,1.49],[3.3,0.336],[3.4,0.811],[3.5,1.714],[3.6,2.413],[3.7,3.071],[3.8,3.572],[3.9,4.109],[4.0,4.523],[4.1,4.791],[4.2,4.955],[4.3,4.838],[4.4,4.522],[4.5,3.793],[4.6,2.766],[4.7,1.569],[4.8,0.368],[4.9,0.775],[5.0,1.678],[5.1,2.372],[5.2,2.937],[5.3,3.426],[5.4,4.099],[5.5,4.477],[5.6,4.737],[5.7,4.91],[5.8,4.813],[5.9,4.431],[6.0,3.694],[6.1,2.668],[6.2,1.497],[6.3,0.334],[6.4,0.804],[6.5,1.703],[6.6,2.391],[6.7,3.056],[6.8,3.567],[6.9,4.118],[7.0,4.536],[7.1,4.786],[7.2,4.966],[7.3,4.864],[7.4,4.527],[7.5,3.785],[7.6,2.761],[7.7,1.57],[7.8,0.376],[7.9,0.78]],"simple":[[0.0,77.023],[0.1,65.174],[0.2,43.906],[0.3,29.906],[0.4,17.031],[0.5,19.957],[0.6,26.37],[0.7,15.894],[0.8,4.034],[0.9,1.259],[1.0,4.462],[1.1,7.218],[1.2,10.484],[1.3,13.915],[1.4,16.919],[1.5,19.137],[1.6,20.206],[1.7,20.022],[1.8,18.693],[1.9,16.558],[2.0,13.807],[2.1,10.756],[2.2,7.58],[2.3,4.31],[2.4,1.005],[2.5,2.591],[2.6,6.336],[2.7,9.927],[2.8,13.333],[2.9,16.337],[3.0,18.556],[3.1,19.624],[3.2,19.445],[3.3,18.13],[3.4,16.007],[3.5,13.257],[3.6,10.21],[3.7,7.021],[3.8,3.739],[3.9,0.461],[4.0,3.15],[4.1,6.914],[4.2,10.502],[4.3,13.92],[4.4,16.923],[4.5,19.126],[4.6,20.193],[4.7,20.015],[4.8,18.689],[4.9,16.553],[5.0,13.804],[5.1,10.762],[5.2,7.588],[5.3,4.316],[5.4,1.005],[5.5,2.59],[5.6,6.337],[5.7,9.928],[5.8,13.333],[5.9,16.337],[6.0,18.556],[6.1,19.625],[6.2,19.446],[6.3,18.13],[6.4,16.007],[6.5,13.258],[6.6,10.211],[6.7,7.022],[6.8,3.74],[6.9,0.464],[7.0,3.152],[7.1,6.917],[7.2,10.505],[7.3,13.922],[7.4,16.921],[7.5,19.124],[7.6,20.191],[7.7,20.013],[7.8,18.687],[7.9,16.551]]}};
+const flat = (x, y) => [[0, y], [x, y]];
+plot($("#f-energy"), { x: [0, 10], y: [-.5, 2.5], xl: "Time (s)", yl: "Energy (J)", label: "Energy of a pendulum over ten seconds with two steppers", series: [{ name: "Euler", cls: "s2", pts: DATA.energy.euler }, { name: "semi-implicit", cls: "s1", pts: DATA.energy.semi }] });
+plot($("#f-kd"), { x: [0, 1.2], y: [0, 32], xl: "Time (s)", yl: "Angle (°)", label: "Joint angle over time for three damping values", series: [{ name: "target", cls: "ref", pts: flat(1.2, 20) }, { name: "kd 0.4", cls: "s2", pts: DATA.kd["0.4"] }, { name: "kd 1.79", cls: "s1", pts: DATA.kd["1.79"] }, { name: "kd 3.6", cls: "s3", pts: DATA.kd["3.6"] }] });
+plot($("#f-wind"), { x: [0, 3.5], y: [0, 85], xl: "Time (s)", yl: "Angle (°)", label: "Joint angle over time with and without windup protection", series: [{ name: "target", cls: "ref", pts: flat(3.5, 60) }, { name: "no protection", cls: "s2", pts: DATA.wind.Wind }, { name: "protected", cls: "s1", pts: DATA.wind.PID }] });
+plot($("#f-swing"), { x: [0, 8], y: [0, 80], xl: "Time (s)", yl: "Look error (°) on the swing test", label: "Look error over time for the simple brain and our solution", series: [{ name: "simple brain", cls: "s2", pts: DATA.swing.simple }, { name: "our solution", cls: "s1", pts: DATA.swing.you }] });
+const lessons = $$("main section"), links = [];
+lessons.forEach((s, i) => {
+  const a = el("a", { href: "#" + s.id }, el("b", { textContent: i }), el("span", { textContent: s.dataset.name }));
+  a.setAttribute("aria-label", i ? `Lesson ${i}: ${s.dataset.name}` : s.dataset.name); links.push(a); $("nav ol").append(el("li", {}, a)); $("h2", s).tabIndex = -1;
+});
+function show(first) {
+  const i = Math.max(0, lessons.findIndex(s => "#" + s.id === location.hash));
+  lessons.forEach((s, k) => s.hidden = k !== i);
+  links.forEach((a, k) => k === i ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  document.title = `${lessons[i].dataset.name} · Build Lumo’s brain`;
+  const p = $(".pager"), link = (k, cls, t) => el("a", { href: "#" + lessons[k].id, className: cls, textContent: t });
+  p.replaceChildren();
+  if (i > 0) p.append(link(i - 1, "", "← Back"));
+  if (i < lessons.length - 1) p.append(link(i + 1, "next", `Next: ${lessons[i + 1].dataset.name} →`));
+  if (!first) { scrollTo(0, 0); $("h2", lessons[i]).focus({ preventScroll: true }); }
+}
+addEventListener("hashchange", () => show());
+show(true);
+</script>
+</body>
+</html>

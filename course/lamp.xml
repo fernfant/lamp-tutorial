@@ -1,0 +1,45 @@
+<mujoco model="lumo">
+  <!-- Sizes in metres, masses in kg. Lengths match geometry.py, masses match statics.py. -->
+  <option timestep="0.002" integrator="implicitfast"/>
+  <visual><headlight ambient=".4 .4 .4" diffuse=".4 .4 .4"/></visual>
+  <default>
+    <joint damping="0.03" frictionloss="0.02" armature="0.005"/>
+    <geom contype="0" conaffinity="0" rgba=".95 .91 .84 1"/>
+    <position kp="20" kv="0.7"/>
+  </default>
+  <asset><texture type="skybox" builtin="gradient" rgb1=".85 .9 .95" rgb2=".5 .6 .7" width="64" height="64"/></asset>
+  <worldbody>
+    <light pos=".5 -.5 1.5" dir="-.3 .3 -1" diffuse=".6 .6 .6"/>
+    <geom type="plane" size="2 2 .01" rgba=".72 .56 .42 1"/>
+    <body name="ball" mocap="true" pos="0 -.4 .15"><geom type="sphere" size=".033" rgba=".2 .95 .1 1"/></body>
+    <body name="decoy" mocap="true" pos="0 3 0"><geom type="box" size=".03 .01 .045" rgba=".2 .95 .1 1"/></body>
+    <geom type="cylinder" size=".11 .035" pos="0 0 .035"/>
+    <body name="turret">
+      <joint name="yaw" axis="0 0 1" range="-90 90"/>
+      <geom type="box" size=".02 .024 .023" pos="0 0 .094" mass=".145" rgba=".94 .48 .37 1"/>
+      <body name="lower" pos="0 0 .117">
+        <joint name="shoulder" axis="1 0 0" range="-30 5"/>
+        <geom type="box" size=".025 .015 .0525" pos="0 0 .0525" mass=".07"/>
+        <body name="upper" pos="0 0 .105">
+          <joint name="elbow" axis="1 0 0" range="30 85"/>
+          <geom type="box" size=".017 .015 .0525" pos="0 0 .0525" mass=".18"/>
+          <body name="neck" pos="0 0 .105">
+            <joint name="nod" axis="1 0 0" range="-80 -15"/>
+            <geom type="box" size=".023 .017 .035" pos="0 0 .035" mass=".1" rgba=".94 .48 .37 1"/>
+            <body name="head" pos="0 -.0175 .039" euler="90 0 0">
+              <geom type="cylinder" size=".055 .028" pos="0 0 .045" mass=".324"/>
+              <geom type="box" size=".05 .012 .012" pos="0 .03 .03" mass=".036" rgba=".94 .48 .37 1"/>
+              <camera name="eye" pos="0 0 .076" xyaxes="-1 0 0 0 1 0" fovy="60"/>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="yaw" joint="yaw" forcerange="-1.03 1.03"/>
+    <position name="shoulder" joint="shoulder" forcerange="-1.03 1.03"/>
+    <position name="elbow" joint="elbow" forcerange="-1.03 1.03"/>
+    <position name="nod" joint="nod" forcerange="-.59 .59"/>
+  </actuator>
+</mujoco>
